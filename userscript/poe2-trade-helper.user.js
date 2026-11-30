@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.4.0
+// @version      0.4.1
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -376,7 +376,7 @@
         const n0 = on.length <= 2 ? Math.max(1, on.length) : on.length - 1;
         reply({ status: "Ищу на трейде..." });
         const res = await runSearch({ item, on, league: d.league || "Standard", sim: true, pct: 0.8, n0, onStatus: t => reply({ status: t }) });
-        reply({ done: true, ...res, dbg: res.dbg, unmatched: all.filter(m => !m.match).map(m => m.text), used: `${n0} из ${on.length}` });
+        reply({ done: true, ...res, dbg: res.dbg, unmatched: all.filter(m => !m.match).map(m => m.text), used: item.rarity === "unique" ? "" : `${n0} из ${on.length}` });
       } catch (err) { reply({ done: true, error: String(err && err.message || err) }); }
     });
   }

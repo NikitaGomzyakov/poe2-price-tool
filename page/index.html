@@ -546,7 +546,7 @@ window.addEventListener("message", e => {
     if (d.status && !d.done) { setSt("stLive", d.status); return; }
     $("btnLive").disabled = false;
     if (d.error) { setSt("stLive", "Не получилось: " + d.error, true); return; }
-    setSt("stLive", d.total ? `Совпадение ${d.used} свойств.` + (d.unmatched?.length ? ` Не нашлись на трейде: ${d.unmatched.join("; ")}.` : "") : "Похожих лотов нет. Проверь свойства или поищи через трейд-сайт.");
+    setSt("stLive", d.total ? (d.used ? `Совпадение ${d.used} свойств.` : "Уникальный предмет: ищу по названию, похожесть = насколько близки значения свойств.") + (d.unmatched?.length ? ` Не нашлись на трейде: ${d.unmatched.join("; ")}.` : "") : "Похожих лотов нет. Проверь свойства или поищи через трейд-сайт.");
     let h = `<p>Найдено лотов: <b>${d.total}</b>${d.relaxed ? ` (фильтр ослаблен: ${esc(d.relaxed)})` : ""}</p>`;
     if (d.estimate) h += `<div class="price"><span class="v">~${esc(d.estimate)}</span><span class="u">по ${d.sims.length} самым похожим (похожесть ${d.sims.map(x => x + "%").join(", ")})</span></div>`;
     if (d.rows?.length) h += `<table class="lv"><tr><th>Похожесть</th><th>Цена</th><th>Чего нет</th></tr>` + d.rows.map(x => `<tr><td>${x.score}%</td><td><b>${esc(x.price)}</b>${x.approx ? `<br><span class="note">≈ ${esc(x.approx)}</span>` : ""}</td><td class="note">${x.missing.length ? x.missing.map(esc).join("; ") : "всё есть"}</td></tr>`).join("") + `</table>`;
