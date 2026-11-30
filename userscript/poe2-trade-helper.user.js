@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.2.0
+// @version      0.2.1
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2.
 // @match        https://www.pathofexile.com/trade2*
 // @run-at       document-idle
@@ -170,6 +170,7 @@
       : `<div class="m no">✗ ${esc(m.text)} (не нашлось на трейде)</div>`).join("");
   }
   $("p2th-mods").addEventListener("change", syncN);
+  $("p2th-n").addEventListener("change", () => { const m = +$("p2th-m").textContent || 1; $("p2th-n").value = Math.min(m, Math.max(1, +$("p2th-n").value || 1)); });
   $("p2th-txt").addEventListener("input", () => {
     const txt = $("p2th-txt").value.trim();
     if (!txt) { matched = []; renderMods(); return; }
@@ -183,15 +184,28 @@
   const plain = t => String(t).replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1").replace(/\[([^\]]*)\]/g, "$1");
   const tplKey = t => norm(toTemplate(t).t.replace(/^\+?#/, "#"));
   // how close a listed item is to ours, 0..100: average over our checked mods (missing mod = 0)
+  const KINDS = ["implicit", "explicit", "fractured", "desecrated", "rune", "enchant", "crafted"];
   function similarity(on, it) {
-    const theirs = {};
-    for (const k of ["implicitMods", "explicitMods", "fracturedMods", "desecratedMods", "runeMods", "enchantMods"])
-      for (const t of (it && it[k]) || []) { const p = toTemplate(plain(t)); theirs[norm(p.t.replace(/^\+?#/, "#"))] = p.values; }
+    it = it || {};
+    const theirs = {}, byId = {};
+    for (const k of KINDS) {
+      const texts = it[k + "Mods"] || [];
+      for (const t of texts) { const p = toTemplate(plain(typeof t === "string" ? t : (t && t.description) || "")); theirs[norm(p.t.replace(/^\+?#/, "#"))] = p.values; }
+      // stat ids of the listed item's mods (more reliable than comparing text)
+      for (const h of (it.extended && it.extended.hashes && it.extended.hashes[k]) || []) {
+        const id = Array.isArray(h) ? h[0] : h;
+        const ix = Array.isArray(h) && Array.isArray(h[1]) && h[1].length ? h[1][0] : -1;
+        const t = ix >= 0 ? texts[ix] : null;
+        const id2 = String(id).replace(/^[a-z]+\./, "");
+        byId[id2] = t ? toTemplate(plain(typeof t === "string" ? t : t.description || "")).values : (byId[id2] || []);
+      }
+    }
     const missing = [];
     let sum = 0;
     for (const m of on) {
       const ours = toTemplate(m.text);
-      const tv = theirs[tplKey(m.text)];
+      let tv = theirs[tplKey(m.text)];
+      if (!tv && m.match) { const v = byId[String(m.match.id).replace(/^[a-z]+\./, "")]; if (v) tv = v.length ? v : ours.values; }
       if (!tv) { missing.push(m.text); continue; }
       if (!ours.values.length) { sum += 1; continue; }
       const a = ours.values.reduce((x, y) => x + y, 0) / ours.values.length;
@@ -232,11 +246,11 @@
       const url = `/trade2/search/poe2/${encodeURIComponent(league)}/${s.id}`;
       let summary = `Найдено лотов: <b>${s.total}</b>.`;
       const ids = (s.result || []).slice(0, sim ? 20 : 10);
-      const rows = [];
+      const rows = []; window.p2thDbg = null;
       for (let i = 0; i < ids.length; i += 10) {
         const f = await fetch(`/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${s.id}`);
         if (f.status === 429) break;
-        if (f.ok) for (const x of (await f.json()).result || []) if (x && x.listing && x.listing.price) rows.push({ p: x.listing.price, ...similarity(on, x.item) });
+        if (f.ok) for (const x of (await f.json()).result || []) if (x && x.listing && x.listing.price) { rows.push({ p: x.listing.price, ...similarity(on, x.item) }); if (!window.p2thDbg) window.p2thDbg = x.item; }
       }
       if (rows.length) {
         const byCur = {};
@@ -253,6 +267,10 @@
           summary += `<br>Оценка по ${top.length} самым похожим: <b>~${median(top.map(x => x.p.amount))} ${esc(cur)}</b> (похожесть ${top.map(x => x.score + "%").join(", ")}).`;
           summary += `<table>` + best.slice(0, 8).map(x => `<tr><td>${x.score}%</td><td><b style="font-size:13px">${x.p.amount} ${esc(x.p.currency)}</b></td><td class="mi">${x.missing.length ? "нет: " + x.missing.map(esc).join("; ") : "все свойства есть"}</td></tr>`).join("") + `</table>`;
         }
+      }
+      if (sim && rows.length && rows.every(x => x.score === 0) && window.p2thDbg) {
+        const d = window.p2thDbg;
+        summary += `<details style="margin-top:6px"><summary class="st">Похожесть 0%: покажи мне это (скрин)</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(JSON.stringify({ e: d.explicitMods, i: d.implicitMods, h: d.extended && d.extended.hashes }, null, 1).slice(0, 1500))}</pre></details>`;
       }
       $("p2th-res").innerHTML = summary + `<br><a href="${url}" style="color:#c9a45a">Открыть лоты на сайте</a>`;
       setSt(s.total ? (sim ? "Готово. Похожесть 100% значит те же свойства с теми же значениями." : "Готово. Если лотов слишком мало, сними галочки с редких свойств или уменьши %.") : "Ничего не нашлось: уменьши число совпадающих свойств или %.");
