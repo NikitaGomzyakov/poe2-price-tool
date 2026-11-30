@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.2.1
+// @version      0.2.2
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2.
 // @match        https://www.pathofexile.com/trade2*
 // @run-at       document-idle
@@ -78,18 +78,24 @@
     const idx = {};
     for (const g of stats) for (const e of g.entries || []) {
       const type = (e.type || g.id || "").toLowerCase();
-      const key = type + "|" + norm(e.text.replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1").replace(/\[([^\]]*)\]/g, "$1"));
+      let txt = norm(e.text.replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1").replace(/\[([^\]]*)\]/g, "$1"));
+      // "... (Local)" = the mod on armour/weapons that changes the item itself
+      const local = /\s*\(local\)$/.test(txt);
+      if (local) txt = txt.replace(/\s*\(local\)$/, "");
+      const key = type + (local ? "|local|" : "|") + txt;
       if (!idx[key]) idx[key] = e.id;
     }
     return idx;
   }
 
-  function matchMod(idx, mod) {
+  // armour and weapons use the "(Local)" version of defence/damage mods
+  const isAccessory = base => /\b(ring|amulet|belt|jewel|charm|flask|talisman|ruby|emerald|sapphire|diamond|time-lost)\b/i.test(base || "");
+  function matchMod(idx, mod, preferLocal) {
     const { t, values } = toTemplate(mod.text);
     const types = mod.type === "fractured" || mod.type === "desecrated" ? [mod.type, "explicit"] : [mod.type];
     const variants = [t, t.replace(/^#/, "+#"), t.replace(/reduced/i, "increased"), t.replace(/less/i, "more")];
     for (const ty of types) for (const v of variants) {
-      const id = idx[ty + "|" + norm(v)];
+      const id = (preferLocal && idx[ty + "|local|" + norm(v)]) || idx[ty + "|" + norm(v)] || idx[ty + "|local|" + norm(v)];
       if (id) {
         let val = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
         if (/reduced|less/i.test(mod.text) && v !== t) val = val == null ? null : -val;
@@ -175,7 +181,7 @@
     const txt = $("p2th-txt").value.trim();
     if (!txt) { matched = []; renderMods(); return; }
     item = parseItem(txt);
-    matched = item.mods.map(m => ({ ...m, match: idx ? matchMod(idx, m) : null }));
+    matched = item.mods.map(m => ({ ...m, match: idx ? matchMod(idx, m, !isAccessory(item.base)) : null }));
     renderMods();
     setSt(`${item.name ? item.name + ", " : ""}${item.base}${item.ilvl ? ", ilvl " + item.ilvl : ""}. Совпало свойств: ${matched.filter(m => m.match).length} из ${matched.length}.`);
   });
@@ -228,23 +234,37 @@
       if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
       return f;
     });
-    const n = Math.min(on.length, Math.max(1, +$("p2th-n").value || 1));
-    const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
-    const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
-    if (item.base) q.query.type = item.base;
-    if (item.rarity === "unique" && item.name) q.query.name = item.name;
-    q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
-    if (item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
-    if (item.rarity === "unique" || !on.length) q.query.stats = [{ type: "and", filters: [] }];
+    const n0 = Math.min(on.length, Math.max(1, +$("p2th-n").value || 1));
+    const build = (n, ilvl) => {
+      const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
+      const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
+      if (item.base) q.query.type = item.base;
+      if (item.rarity === "unique" && item.name) q.query.name = item.name;
+      q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
+      if (ilvl && item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
+      if (item.rarity === "unique" || !on.length) q.query.stats = [{ type: "and", filters: [] }];
+      return q;
+    };
+    // in "similar" mode, loosen step by step if too few listings: drop item level, then one fewer matching mod
+    const plan = [[n0, true, ""]];
+    if (sim && item.rarity !== "unique") {
+      if (item.ilvl) plan.push([n0, false, "без фильтра уровня предмета"]);
+      if (n0 > 1 && on.length > 1) plan.push([n0 - 1, false, `совпадение ${n0 - 1} из ${on.length}`]);
+    }
 
     $("p2th-go").disabled = true; setSt("Ищу..."); $("p2th-res").innerHTML = "";
     try {
-      const r = await fetch(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(q) });
-      if (r.status === 429) throw new Error("трейд-сайт просит подождать (лимит запросов), попробуй через минуту");
-      if (!r.ok) throw new Error("поиск: ошибка " + r.status);
-      const s = await r.json();
+      let s = null, relaxed = "";
+      for (const [n, lv, note] of plan) {
+        const r = await fetch(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(build(n, lv)) });
+        if (r.status === 429) { if (s) break; throw new Error("трейд-сайт просит подождать (лимит запросов), попробуй через минуту"); }
+        if (!r.ok) { if (s) break; throw new Error("поиск: ошибка " + r.status); }
+        s = await r.json(); relaxed = note;
+        if (s.total >= 3) break;
+        setSt("Мало лотов, ослабляю фильтр...");
+      }
       const url = `/trade2/search/poe2/${encodeURIComponent(league)}/${s.id}`;
-      let summary = `Найдено лотов: <b>${s.total}</b>.`;
+      let summary = `Найдено лотов: <b>${s.total}</b>${relaxed ? ` (фильтр ослаблен: ${esc(relaxed)})` : ""}.`;
       const ids = (s.result || []).slice(0, sim ? 20 : 10);
       const rows = []; window.p2thDbg = null;
       for (let i = 0; i < ids.length; i += 10) {
