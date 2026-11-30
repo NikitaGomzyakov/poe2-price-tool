@@ -218,7 +218,7 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
       <div class="panel">
         <h2>1. Предмет</h2>
         <div class="drop" id="drop"><input type="file" id="file" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот предмета"><div id="dropTxt">Перетащи сюда скриншот, нажми чтобы выбрать файл,<br>или вставь картинку через Ctrl+V</div></div>
-        <div class="btns"><button id="btnVision" disabled>Распознать скриншот</button></div>
+        <div class="btns"><button id="btnVision" disabled>Распознать скриншот</button><button id="btnCopyTrade" title="Текст в формате игры: вставь его в панель скрипта на трейде">Скопировать для трейда</button></div>
         <label for="raw">Или текст предмета из игры (Ctrl+C, лучше Ctrl+Alt+C: тогда видны тиры модов)</label>
         <textarea id="raw" spellcheck="false"></textarea>
         <div class="btns"><button id="btnParse">Разобрать текст</button><button id="btnClear">Очистить</button></div>
@@ -522,6 +522,31 @@ ${JSON.stringify(item, null, 1)}
   finally { $("btnPrice").disabled = false; $("btnStop").hidden = true; }
 };
 $("btnStop").onclick = () => ctl?.abort();
+
+// item in the game's Ctrl+C format, for the trade userscript (useful when the game runs in GeForce Now and Ctrl+C doesn't reach this PC)
+function gameText(it) {
+  const clean = m => m.replace(/\s*\(T\d+[^)]*\)\s*$/, "");
+  const R = {normal:"Normal",magic:"Magic",rare:"Rare",unique:"Unique"};
+  const out = [`Rarity: ${R[it.rarity] || "Rare"}`];
+  if (it.name) out.push(it.name);
+  out.push(it.base || "");
+  out.push("--------");
+  if (it.ilvl) out.push(`Item Level: ${it.ilvl}`, "--------");
+  if (it.implicit.length) out.push(...it.implicit.map(m => clean(m) + " (implicit)"), "--------");
+  out.push(...it.mods.map(clean));
+  if (it.corrupted) out.push("--------", "Corrupted");
+  return out.join("\n");
+}
+$("btnCopyTrade").onclick = async () => {
+  readForm();
+  if (!item.base && !item.mods.length) { setSt("st1", "Сначала распознай скриншот или заполни предмет.", true); return; }
+  const t = gameText(item);
+  $("raw").value = t;
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch {}
+  if (!ok) { $("raw").focus(); $("raw").select(); try { ok = document.execCommand("copy"); } catch {} }
+  setSt("st1", ok ? "Скопировано. На трейде вставь в панель скрипта (Ctrl+V)." : "Текст в поле ниже уже выделен: нажми Ctrl+C и вставь в панель скрипта на трейде.");
+};
 
 function fmt(n) { return (Math.round(n * 10) / 10).toLocaleString("ru-RU"); }
 function showPrice(r, rate) {
