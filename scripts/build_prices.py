@@ -3,7 +3,15 @@ from PIL import Image
 UA={"User-Agent":"poe2-price-helper/0.1"}
 TYPES=[("Currency","Валюта"),("Ritual","Знамения"),("Essences","Эссенции"),("Delirium","Делириум"),("Breach","Разлом"),("Abyss","Бездна"),("Expedition","Экспедиция"),("Runes","Руны"),("SoulCores","Ядра душ"),("Idols","Идолы"),("Fragments","Фрагменты"),("Verisium","Веризий"),("UncutGems","Неогранённые камни"),("LineageSupportGems","Камни родословной")]
 UTYPES=[("UniqueWeapons","Оружие"),("UniqueArmours","Броня"),("UniqueAccessories","Бижутерия"),("UniqueJewels","Самоцветы"),("UniqueFlasks","Флаконы"),("UniqueCharms","Талисманы")]
-LEAGUES=sys.argv[1:] or ["Forbidden Rites","Standard"]
+def current_leagues():
+    # poe.ninja lists the current challenge league first; keep the first softcore one plus Standard.
+    try:
+        ls=[l["id"] for l in json.loads(get("https://poe.ninja/poe2/api/economy/leagues"))]
+        main=next(l for l in ls if not l.startswith("HC ") and l not in ("Standard","Hardcore"))
+        return [main,"Standard"]
+    except Exception:
+        return ["Standard"]
+LEAGUES=None
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=UA),timeout=30) as r: return r.read()
 icons={}
@@ -19,6 +27,7 @@ def icon(path):
     k=str(len(icons)); icons[path]=k; out["icons"][k]="data:image/webp;base64,"+base64.b64encode(open(fn,"rb").read()).decode()
     return k
 out={"icons":{},"updated":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"leagues":{}}
+LEAGUES=sys.argv[1:] or current_leagues()
 for L in LEAGUES:
     cats=[];rate=None
     for t,title in TYPES:

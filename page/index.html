@@ -752,7 +752,11 @@ $("abtnVision").onclick = async () => {
 };
 
 fetch("prices.json").then(r => r.json()).then(d => {
-  DATA = d; $("rate").value = L().rate;
+  DATA = d;
+  const names = Object.keys(d.leagues);
+  $("league").innerHTML = names.map(n => `<option>${esc(n)}</option>`).join("");
+  $("league").value = names[0];
+  $("rate").value = L().rate;
   $("upd").textContent = "цены poe.ninja от " + new Date(d.updated).toLocaleString("ru-RU", {day: "numeric", month: "long", hour: "2-digit", minute: "2-digit"});
   const st = loadState();
   if (st.qty) { Object.assign(qty, st.qty); (st.extra || []).forEach(n => extra.includes(n) || extra.push(n)); }
