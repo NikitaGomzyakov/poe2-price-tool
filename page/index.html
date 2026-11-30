@@ -1,0 +1,812 @@
+<title>Оценщик предметов PoE2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool for a player
+   IDEA the in-game item tooltip and a merchant's appraisal tag
+   PICTURE the item drawn large as a PoE-style tooltip, price tag under it
+   COLOUR near-black ground, parchment ink, tooltip gold, rarity colours, magic-blue mods
+   TYPE Alegreya SC display + Alegreya Sans text (both have Cyrillic)
+   LAYOUT laptop: inputs left 5/12, tooltip + price right 7/12; phone: title, tooltip, price, inputs */
+:root{color-scheme:dark;--bg:#0c0a08;--panel:#17130f;--edge:#3a2f22;--ink:#e9dfc9;--mute:#a3977f;--gold:#c9a45a;--gold2:#7d6232;--mod:#8f8fff;--normal:#d0d0d0;--magic:#8f8fff;--rare:#ffef78;--unique:#d07a3a;--gem:#1ba29b;--bad:#e0634f;--good:#8fc46a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font:700 clamp(32px,4.4vw,46px)/1.05 "Alegreya SC",serif;letter-spacing:-.01em;color:var(--gold);margin:0 0 6px}
+.lede{color:var(--mute);margin:0;max-width:62ch}
+.grid{display:grid;gap:24px;margin-top:22px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.right{position:sticky;top:16px}}
+@media(max-width:899px){.right{order:-1}}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:16px}
+.panel+.panel{margin-top:16px}
+h2{font:700 20px/1.2 "Alegreya SC",serif;color:var(--gold);margin:0 0 10px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:16px "Alegreya Sans",sans-serif;color:var(--ink);background:#0f0c09;border:1px solid var(--edge);border-radius:4px;padding:9px 10px}
+textarea{min-height:170px;font-size:14px;line-height:1.4;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px}
+button{font:700 16px "Alegreya Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--gold2);background:#231b11;color:var(--ink);cursor:pointer}
+button:hover{background:#2e2416}
+button.primary{background:linear-gradient(#b38d45,#7d6232);color:#140f08;border-color:#d8b56b}
+button.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.drop{border:1px dashed var(--gold2);border-radius:6px;min-height:120px;display:grid;place-items:center;text-align:center;padding:14px;color:var(--mute);cursor:pointer;position:relative}
+.drop.over{background:#211a10;border-color:var(--gold)}
+.drop img{max-height:220px;border-radius:4px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.status{font-size:14px;margin-top:8px;min-height:1.4em;color:var(--mute)}
+.status.err{color:var(--bad)}
+/* tooltip */
+.tip{margin:0 auto;background:linear-gradient(#0a0806,#050403);border:1px solid var(--gold2);box-shadow:0 0 0 1px #000,inset 0 0 30px #000;text-align:center;font-size:16px}
+.tip header{padding:10px 14px 8px;border-bottom:1px solid var(--gold2);background:linear-gradient(90deg,transparent,var(--hdr,#3b2a12) 15%,var(--hdr,#3b2a12) 85%,transparent)}
+.tip .nm{font:700 22px/1.2 "Alegreya SC",serif;color:var(--rc,var(--rare))}
+.tip .bt{font:500 18px/1.2 "Alegreya SC",serif;color:var(--rc,var(--rare))}
+.tip .cls{font-size:14px;color:var(--mute);margin-top:2px}
+.tip section{padding:8px 14px;border-bottom:1px solid #2a2117}
+.tip section:last-child{border-bottom:0}
+.tip .kv{color:var(--mute)}.tip .kv b{color:var(--ink);font-weight:500}
+.tip .mod{color:var(--mod);line-height:1.45}
+.tip .imp{color:#b9b9ff}
+.tip .cor{color:var(--bad);font-weight:700}
+.tip .empty{color:var(--mute);padding:28px 14px}
+/* price tag */
+.tag{margin:18px auto 0;border:1px solid var(--gold2);border-radius:6px;background:var(--panel);padding:16px}
+.price{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.price .v{font:700 clamp(36px,6vw,56px)/1 "Alegreya SC",serif;color:var(--gold);white-space:nowrap}
+.price .u{font-size:18px;color:var(--ink)}
+.conf{display:inline-block;font-size:14px;padding:2px 8px;border-radius:99px;border:1px solid var(--edge);color:var(--mute)}
+.drv{list-style:none;padding:0;margin:10px 0 0}
+.drv li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;padding:4px 0;border-top:1px solid #2a2117;font-size:15px}
+.drv .p{color:var(--good);font-weight:700}.drv .m{color:var(--bad);font-weight:700}.drv .z{color:var(--mute)}
+.warn{font-size:14px;color:var(--mute);border-left:2px solid var(--gold2);padding-left:10px;margin-top:12px}
+a{color:var(--gold)}
+.mods{display:grid;gap:6px}
+.modrow{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px}
+.modrow input{color:var(--mod)}
+.modrow button{padding:0;min-height:40px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:14px}
+pre{overflow-x:auto;font-size:13px;background:#0f0c09;border:1px solid var(--edge);padding:8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-top:18px;border-bottom:1px solid var(--gold2)}
+.tabs button{border-radius:4px 4px 0 0;border-bottom:0;background:transparent;color:var(--mute);font:700 18px "Alegreya SC",serif}
+.tabs button[aria-selected=true]{background:var(--panel);color:var(--gold);border-color:var(--gold2)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;font-size:15px;font-weight:500;padding:0 12px;border-radius:99px;border-color:var(--edge)}
+.chips button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#2a2014}
+.reslist{display:grid;grid-template-columns:repeat(auto-fill,minmax(15em,1fr));gap:6px;margin-top:12px;max-height:420px;overflow:auto;padding-right:4px}
+.ri{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:4px 8px;border:1px solid var(--edge);border-radius:4px;font-size:15px}
+.reslist .ri{margin:0;color:var(--ink)}
+.ri.on{border-color:var(--gold2);background:#1f180f}
+.ri input{padding:5px 6px;font-size:15px;text-align:right}
+.scroll{overflow-x:auto}
+.crow{display:grid;grid-template-columns:36px minmax(0,1fr) 70px 40px;gap:6px;align-items:center;margin-top:6px}
+.crow .ic,.crow img{width:32px;height:32px}
+.crow button{padding:0;min-height:40px}
+.mrow{border:1px solid var(--edge);border-radius:6px;padding:10px;margin-top:10px;display:grid;gap:8px}
+.mrow .io{display:grid;grid-template-columns:70px minmax(0,1fr) auto minmax(0,1fr) 40px;gap:6px;align-items:center}
+.mrow .io button{padding:0;min-height:40px}
+.verdict{font-size:15px}.verdict b{color:var(--gold)}
+@media(max-width:600px){.mrow .io{grid-template-columns:60px minmax(0,1fr) 40px}.mrow .io .arr{display:none}.mrow .io .out{grid-column:1/3;grid-row:2}.mrow .io button{grid-column:3;grid-row:2}}
+#pninja{margin-top:10px}
+tr.best td{background:#2a2014}
+tr.best td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+.al-runes{font-size:13px;color:var(--mute)}
+#pninja table{font-size:14px}
+.mkt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 0 0}
+.mkt label{margin:0;font-size:15px}
+.mkt select{width:auto}.mkt input{width:90px}
+.mkt .note{margin:0}
+.mkt button{min-height:36px;font-size:14px;padding:0 12px}
+.ri{grid-template-columns:36px minmax(0,1fr) 64px}
+.ri img,.ic{width:36px;height:36px;object-fit:contain}
+.ri small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
+.up{color:var(--good)}.dn{color:var(--bad)}
+td.icn{width:40px;padding-right:0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid #2a2117;text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:14px}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.total{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:10px}
+.total .v{font:700 clamp(32px,5vw,48px)/1 "Alegreya SC",serif;color:var(--gold);white-space:nowrap}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:no-preference){.tag.fresh{animation:pop .5s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.3}to{transform:none;opacity:1}}}
+</style>
+
+<div class="band">
+  <h1>Оценщик предметов PoE2</h1>
+  <p class="lede">Брось скриншот предмета или вставь текст из игры (наведи на предмет и нажми Ctrl+C), поправь тип и свойства, и получи примерную цену в exalted или divine. Уники сразу показывают цену с poe.ninja. На других вкладках: цены ресурсов, стоимость крафта, выгода сборки фрагментов и лучшая комбинация рун Алдура.</p>
+
+  <div class="tabs" role="tablist"><button role="tab" id="tabItem" aria-selected="true">Предмет</button><button role="tab" id="tabRes" aria-selected="false">Ресурсы</button><button role="tab" id="tabCraft" aria-selected="false">Крафт</button><button role="tab" id="tabMech" aria-selected="false">Механики</button><button role="tab" id="tabAldur" aria-selected="false">Руны Алдура</button></div>
+  <div class="mkt"><label for="league">Лига</label><select id="league"><option>Forbidden Rites</option><option>Standard</option></select><label for="rate">1 divine =</label><input id="rate" inputmode="decimal" value="396"><span>exalted</span><span class="note" id="upd">загружаю цены poe.ninja...</span><button id="btnRefresh" hidden>Обновить цены</button><span class="note" id="refSt"></span></div>
+
+  <div class="grid" id="viewRes" hidden>
+    <div class="left">
+      <div class="panel">
+        <h2>Что оцениваем</h2>
+        <div class="chips" id="rcats"></div>
+        <label for="rfind">Поиск по списку</label>
+        <input id="rfind" placeholder="Например: omen, essence, catalyst">
+        <div class="reslist" id="rlist"></div>
+        <p class="note">Впиши количество у нужных позиций. Цены за штуку с poe.ninja (биржа валюты), стрелка показывает изменение за неделю.</p>
+        <label for="rcustom">Своя позиция (название как в игре)</label>
+        <div class="modrow"><input id="rcustom" placeholder="Например: Omen of Light"><button id="rcustomAdd" aria-label="Добавить">+</button></div>
+      </div>
+      <div class="panel">
+        <h2>Скриншот вкладки тайника</h2>
+        <div class="drop" id="rdrop"><input type="file" id="rfile" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот тайника"><div id="rdropTxt">Перетащи скриншот вкладки валюты, сфер, эссенций и т. п.</div></div>
+        <div class="btns"><button id="rbtnVision" disabled>Распознать и добавить в список</button></div>
+        <div class="status" id="rst1"></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel">
+        <div class="total"><span class="v" id="rtv">?</span><span class="u" id="rtu">выбрано 0 позиций</span></div>
+        <div class="btns" style="margin-top:0"><button class="primary" id="rbtnPrice" disabled>Оценить недостающие через Claude</button><button id="rbtnStop" hidden>Стоп</button><button id="rbtnReset">Сбросить количества</button></div>
+        <div class="status" id="rst2"></div>
+        <div class="scroll"><table><thead><tr><th colspan="2">Ресурс</th><th>Шт.</th><th>За штуку</th><th>Всего, ex</th></tr></thead><tbody id="rtbody"></tbody></table></div>
+        <p class="note">Цены с poe.ninja на момент обновления, указанный вверху. Позиции, которых нет на poe.ninja, можно оценить через Claude, это уже прикидка.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="viewCraft" hidden>
+    <div class="left">
+      <div class="panel">
+        <h2>Одна попытка крафта</h2>
+        <div class="chips" id="cpresets"></div>
+        <div id="crows"></div>
+        <div class="btns"><button id="cadd">Добавить ресурс</button></div>
+        <div class="row">
+          <div><label for="cbase">База, ex</label><input id="cbase" inputmode="decimal" value="0"></div>
+          <div><label for="cchance">Шанс успеха, %</label><input id="cchance" inputmode="decimal" value="25"></div>
+          <div><label for="ctries">Попыток</label><input id="ctries" inputmode="numeric" value="10"></div>
+        </div>
+        <p class="note">Название ресурса начинай вводить, и появятся подсказки из списка poe.ninja. Шанс успеха ставишь сам, по опыту или по таблицам модов.</p>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel">
+        <div class="total"><span class="v" id="ctv">?</span><span class="u" id="ctu">за попытку</span></div>
+        <div class="scroll"><table><thead><tr><th>Что считаем</th><th>Сумма</th></tr></thead><tbody id="ctbody"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="viewMech" hidden>
+    <div class="left">
+      <div class="panel">
+        <h2>Собрать или продать по отдельности</h2>
+        <p class="note">Сколько штук нужно на одну сборку, можно поменять: я ставил по памяти, проверь в игре.</p>
+        <div id="mrows"></div>
+        <div class="btns"><button id="madd">Добавить свою пару</button></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel">
+        <h2>Итог</h2>
+        <div id="msum" class="note">Цены грузятся...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="viewAldur" hidden>
+    <div class="left">
+      <div class="panel">
+        <h2>Скрин окна Runeshape Combinations</h2>
+        <div class="drop" id="adrop"><input type="file" id="afile" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот вариантов рун"><div id="adropTxt">Перетащи скрин окна Runeshape Combinations: ряды рун слева, результат справа</div></div>
+        <div class="btns"><button id="abtnVision" disabled>Распознать варианты</button></div>
+        <div class="status" id="ast1"></div>
+        <label for="aname">Или добавь результат вручную</label>
+        <div class="crow" style="grid-template-columns:minmax(0,1fr) 70px 44px;margin-top:0"><input id="aname" list="allnames" placeholder="Например: Fenumus' Rune of Spinning"><input id="acount" type="number" min="1" value="1" aria-label="Сколько штук"><button id="aadd" aria-label="Добавить">+</button></div>
+        <p class="note">Каждый результат сверяется с ценой на poe.ninja по выбранной лиге, самый дорогой подсвечен. Если не уверен, что из рун выйдет, проверь подсказку в игре, как на скрине.</p>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel">
+        <div class="total"><span class="v" id="atv">?</span><span class="u" id="atu">самый дорогой результат</span></div>
+        <div class="scroll"><table><thead><tr><th colspan="2">Вариант</th><th>Шт.</th><th>Стоимость</th><th></th></tr></thead><tbody id="atbody"></tbody></table></div>
+        <div class="btns"><button id="aclear">Очистить список</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="viewItem">
+    <div class="left">
+      <div class="panel">
+        <h2>1. Предмет</h2>
+        <div class="drop" id="drop"><input type="file" id="file" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот предмета"><div id="dropTxt">Перетащи сюда скриншот, нажми чтобы выбрать файл,<br>или вставь картинку через Ctrl+V</div></div>
+        <div class="btns"><button id="btnVision" disabled>Распознать скриншот</button></div>
+        <label for="raw">Или текст предмета из игры (Ctrl+C, лучше Ctrl+Alt+C: тогда видны тиры модов)</label>
+        <textarea id="raw" spellcheck="false"></textarea>
+        <div class="btns"><button id="btnParse">Разобрать текст</button><button id="btnClear">Очистить</button></div>
+        <div class="status" id="st1"></div>
+      </div>
+
+      <div class="panel">
+        <h2>2. Тип и свойства</h2>
+        <div class="row">
+          <div><label for="cat">Тип предмета</label><select id="cat"></select></div>
+          <div><label for="rar">Редкость</label><select id="rar"><option value="normal">Обычный</option><option value="magic">Магический</option><option value="rare">Редкий</option><option value="unique">Уникальный</option></select></div>
+        </div>
+        <div class="row">
+          <div><label for="nm">Название</label><input id="nm"></div>
+          <div><label for="base">Базовый предмет</label><input id="base"></div>
+        </div>
+        <div class="row">
+          <div><label for="ilvl">Уровень предмета</label><input id="ilvl" inputmode="numeric"></div>
+          <div><label for="q">Качество, %</label><input id="q" inputmode="numeric"></div>
+          <div><label for="cor">Осквернён</label><select id="cor"><option value="0">Нет</option><option value="1">Да</option></select></div>
+        </div>
+        <label>Свойства (моды), по одному в строке</label>
+        <div class="mods" id="mods"></div>
+        <div class="btns"><button id="btnAdd">Добавить свойство</button></div>
+      </div>
+
+      <div class="panel">
+        <h2>3. Рынок</h2>
+        <p class="note">Лига и курс divine берутся из строки над вкладками, курс подставляется с poe.ninja.</p>
+        <div class="btns"><button class="primary" id="btnPrice" disabled>Оценить цену</button><button id="btnStop" hidden>Стоп</button></div>
+        <div class="status" id="st2"></div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="tip" id="tip"></div>
+      <div class="tag" id="tag">
+        <div class="price"><span class="v" id="pv">?</span><span class="u" id="pu">пока не оценено</span></div>
+        <p class="note" id="psum">Нажми «Оценить цену». Оценку делает Claude по своим знаниям рынка, живых цен у страницы нет, поэтому проверяй по трейд-сайту.</p>
+        <ul class="drv" id="pdrv"></ul>
+        <div class="warn" id="padv" hidden></div>
+        <div id="pninja" hidden></div>
+        <p class="note"><a id="trade" href="https://www.pathofexile.com/trade2" target="_blank" rel="noopener">Открыть похожие лоты на трейд-сайте</a></p>
+        <details><summary>Запрос для трейд-сайта (JSON)</summary><pre id="qjson"></pre></details>
+      </div>
+    </div>
+  </div>
+</div>
+<datalist id="resnames"></datalist>
+<datalist id="allnames"></datalist>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// Category ids follow the trade2 filter names; treat as an assumption, the trade site may rename them.
+const CATS = [
+  ["", "Не важно"],
+  ["weapon.spear","Копьё"],["weapon.bow","Лук"],["weapon.crossbow","Арбалет"],["weapon.quarterstaff","Боевой посох"],
+  ["weapon.onemace","Одноручная булава"],["weapon.twomace","Двуручная булава"],["weapon.sceptre","Скипетр"],["weapon.wand","Жезл"],["weapon.staff","Посох"],
+  ["armour.helmet","Шлем"],["armour.chest","Нательная броня"],["armour.gloves","Перчатки"],["armour.boots","Обувь"],["armour.shield","Щит"],["armour.buckler","Баклер"],["armour.focus","Фокус"],["armour.quiver","Колчан"],
+  ["accessory.ring","Кольцо"],["accessory.amulet","Амулет"],["accessory.belt","Пояс"],
+  ["jewel","Самоцвет"],["flask","Флакон"],["map.waystone","Путевой камень"],["gem","Камень умения"]
+];
+$("cat").innerHTML = CATS.map(([v,t]) => `<option value="${v}">${t}</option>`).join("");
+
+// Words from "Item Class:" (EN and RU clients) mapped to categories.
+const CLASS_MAP = [
+  [/spear|копь/i,"weapon.spear"],[/crossbow|арбалет/i,"weapon.crossbow"],[/bow|лук/i,"weapon.bow"],[/quarterstav|боев.*посох/i,"weapon.quarterstaff"],
+  [/two hand mace|двуруч.*булав/i,"weapon.twomace"],[/mace|булав/i,"weapon.onemace"],[/sceptre|скипетр/i,"weapon.sceptre"],[/wand|жезл/i,"weapon.wand"],[/staff|staves|посох/i,"weapon.staff"],
+  [/helmet|шлем/i,"armour.helmet"],[/body armour|нательн|доспех/i,"armour.chest"],[/glove|перчат/i,"armour.gloves"],[/boot|обув|сапог/i,"armour.boots"],
+  [/buckler|баклер/i,"armour.buckler"],[/shield|щит/i,"armour.shield"],[/foci|focus|фокус/i,"armour.focus"],[/quiver|колчан/i,"armour.quiver"],
+  [/ring|кольц/i,"accessory.ring"],[/amulet|амулет/i,"accessory.amulet"],[/belt|пояс/i,"accessory.belt"],
+  [/jewel|самоцвет/i,"jewel"],[/flask|флакон/i,"flask"],[/waystone|путев/i,"map.waystone"],[/gem|камен.*умен/i,"gem"]
+];
+const RARITY_MAP = [[/unique|уникальн/i,"unique"],[/rare|редк/i,"rare"],[/magic|магич/i,"magic"],[/normal|обычн/i,"normal"]];
+const pick = (map, s) => (map.find(([re]) => re.test(s)) || [null, ""])[1];
+
+const EXAMPLE = `Item Class: Spears
+Rarity: Rare
+Storm Thorn
+Hunting Spear
+--------
+Quality: +20% (augmented)
+Physical Damage: 112-208 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.60
+--------
+Requires: Level 65, 89 Str, 89 Dex
+--------
+Item Level: 81
+--------
+Grants Skill: Spear Throw
+--------
+152% increased Physical Damage
+Adds 22 to 39 Physical Damage
++4.1% to Critical Hit Chance
+14% increased Attack Speed
++3 to Level of all Projectile Skills
+Leeches 7.2% of Physical Damage as Life`;
+
+let item = {};
+let imageBlob = null;
+
+function parseText(txt) {
+  const blocks = txt.replace(/\r/g,"").split(/\n-{4,}\n/).map(b => b.split("\n").map(l => l.trim()).filter(Boolean));
+  const it = {cls:"", cat:"", rarity:"rare", name:"", base:"", ilvl:"", quality:"", corrupted:false, implicit:[], mods:[]};
+  let advanced = false;
+  const head = blocks[0] || [];
+  const rest = [];
+  for (const l of head) {
+    let m;
+    if ((m = l.match(/^(item class|класс предмет\S*)\s*:\s*(.+)$/i))) { it.cls = m[2]; it.cat = pick(CLASS_MAP, m[2]); }
+    else if ((m = l.match(/^(rarity|редкость)\s*:\s*(.+)$/i))) it.rarity = pick(RARITY_MAP, m[2]) || "rare";
+    else rest.push(l);
+  }
+  if (rest.length >= 2) { it.name = rest[0]; it.base = rest[1]; } else { it.base = rest[0] || ""; }
+  const statRe = /^[^:]{2,40}:\s/;          // "Quality: ...", "Requires: ..." etc.
+  const skipRe = /^(requires|требует|grants skill|даёт умение|даёт навык|note|примечание)/i;
+  for (const b of blocks.slice(1)) {
+    const joined = b.join(" ");
+    let m;
+    if ((m = joined.match(/(item level|уровень предмета)\s*:\s*(\d+)/i))) { it.ilvl = m[2]; continue; }
+    if ((m = joined.match(/(quality|качество)\s*:\s*\+?(\d+)/i))) it.quality = m[2];
+    if (b.length === 1 && /^(corrupted|осквернён|осквернен)/i.test(b[0])) { it.corrupted = true; continue; }
+    if (b.every(l => statRe.test(l) && !/^\{/.test(l)) || skipRe.test(b[0])) continue;
+    // Ctrl+Alt+C (advanced) adds "{ Prefix Modifier "Name" (Tier: 5) — Tags }" headers and value ranges like "+60(55-69)".
+    let hdr = null;
+    for (let l of b) {
+      if (/^\{.*\}$/.test(l)) {
+        const kind = /implicit|неявн/i.test(l) ? "imp" : /prefix|префикс/i.test(l) ? "P" : /suffix|суффикс/i.test(l) ? "S" : "";
+        const t = l.match(/(?:tier|тир|ранг)\s*:?\s*(\d+)/i);
+        hdr = {kind, tier: t ? t[1] : ""}; advanced = true; continue;
+      }
+      if (/^\(.*\)$/.test(l)) continue;   // reminder text
+      l = l.replace(/(\d+(?:\.\d+)?)\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)/g, "$1");
+      const tag = hdr && hdr.tier && hdr.kind !== "imp" ? ` (T${hdr.tier}${hdr.kind ? " " + (hdr.kind === "P" ? "префикс" : "суффикс") : ""})` : "";
+      if (/\((implicit|неявн\S*)\)/i.test(l) || hdr?.kind === "imp") it.implicit.push(l.replace(/\s*\((implicit|неявн\S*)\)\s*$/i,""));
+      else if (/\((rune|руна)\)/i.test(l)) it.implicit.push(l.replace(/\s*\([^)]*\)\s*$/,"") + " (руна)");
+      else if (!statRe.test(l) || /\d/.test(l) && !/^[A-Za-zА-Яа-я ]+:\s*[\d.,%+-]+/.test(l)) it.mods.push(l.replace(/\s*\((desecrated|fractured|crafted)\)\s*$/i,"") + tag);
+    }
+  }
+  if (!it.cat) it.cat = pick(CLASS_MAP, it.base);
+  it.advanced = advanced;
+  return it;
+}
+
+function toForm(it) {
+  $("cat").value = it.cat || ""; $("rar").value = it.rarity || "rare";
+  $("nm").value = it.name || ""; $("base").value = it.base || "";
+  $("ilvl").value = it.ilvl || ""; $("q").value = it.quality || "";
+  $("cor").value = it.corrupted ? "1" : "0";
+  renderMods([...(it.implicit || []).map(m => m + " (неявный)"), ...(it.mods || [])]);
+  readForm();
+}
+function renderMods(list) {
+  $("mods").innerHTML = list.map(m => `<div class="modrow"><input value="${esc(m)}" aria-label="Свойство"><button title="Убрать" aria-label="Убрать">×</button></div>`).join("");
+}
+function readForm() {
+  const mods = [...$("mods").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean);
+  item = {
+    cat: $("cat").value, catName: $("cat").selectedOptions[0]?.textContent || "",
+    rarity: $("rar").value, name: $("nm").value.trim(), base: $("base").value.trim(),
+    ilvl: $("ilvl").value.trim(), quality: $("q").value.trim(), corrupted: $("cor").value === "1",
+    implicit: mods.filter(m => /\(неявный\)$/.test(m)).map(m => m.replace(/\s*\(неявный\)$/,"")),
+    mods: mods.filter(m => !/\(неявный\)$/.test(m))
+  };
+  renderTip(); renderTrade();
+}
+
+const RC = {normal:["var(--normal)","#2a2a2a"],magic:["var(--magic)","#1d1d48"],rare:["var(--rare)","#3d3410"],unique:["var(--unique)","#3a1f0c"]};
+function renderTip() {
+  const t = $("tip"); const [rc, hdr] = RC[item.rarity] || RC.rare;
+  t.style.setProperty("--rc", rc); t.style.setProperty("--hdr", hdr);
+  if (!item.base && !item.name && !item.mods.length) { t.innerHTML = `<div class="empty">Здесь появится предмет</div>`; return; }
+  const showName = item.rarity === "rare" || item.rarity === "unique";
+  t.innerHTML = `<header>${showName && item.name ? `<div class="nm">${esc(item.name)}</div>` : ""}<div class="${showName && item.name ? "bt" : "nm"}">${esc(item.base || item.name)}</div><div class="cls">${esc(item.catName)}</div></header>`
+    + ((item.ilvl || item.quality) ? `<section class="kv">${item.quality ? `Качество: <b>+${esc(item.quality)}%</b>` : ""}${item.ilvl && item.quality ? " &nbsp; " : ""}${item.ilvl ? `Уровень предмета: <b>${esc(item.ilvl)}</b>` : ""}</section>` : "")
+    + (item.implicit.length ? `<section>${item.implicit.map(m => `<div class="mod imp">${esc(m)}</div>`).join("")}</section>` : "")
+    + (item.mods.length ? `<section>${item.mods.map(m => `<div class="mod">${esc(m)}</div>`).join("")}</section>` : "")
+    + (item.corrupted ? `<section class="cor">Осквернён</section>` : "");
+}
+
+function tradeQuery() {
+  const q = {query:{status:{option:"online"}, stats:[{type:"and", filters:[]}], filters:{}}, sort:{price:"asc"}};
+  if (item.rarity === "unique" && item.name) q.query.name = item.name;
+  if (item.base) q.query.type = item.base;
+  const tf = {};
+  if (item.cat && !item.base) tf.category = {option:item.cat};
+  if (item.rarity === "unique") tf.rarity = {option:"unique"};
+  else if (item.rarity === "rare") tf.rarity = {option:"nonunique"};
+  if (Object.keys(tf).length) q.query.filters.type_filters = {filters:tf};
+  if (item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = {filters:{ilvl:{min:Math.max(1, +item.ilvl - 3)}}};
+  return q;
+}
+function renderNinjaUnique() {
+  const box = $("pninja");
+  const u = (DATA && item.rarity === "unique" && item.name) ? (L()?.u || []).filter(x => x.n.toLowerCase() === item.name.toLowerCase()) : [];
+  box.hidden = !u.length;
+  if (!u.length) return;
+  u.sort((a, b) => (b.b === item.base) - (a.b === item.base) || a.x - b.x || b.lc - a.lc);
+  const best = u[0];
+  $("pv").textContent = fmtP(best.d * (rate() || L().rate)).replace(/ (div|ex)$/, "");
+  $("pu").textContent = (best.d * (rate() || L().rate) >= (rate() || L().rate) ? "divine" : "exalted") + " по poe.ninja";
+  $("psum").textContent = best.lc < 5 ? `Мало лотов (${best.lc}), цена может быть случайной. Можно уточнить кнопкой «Оценить цену».` : `Цена с poe.ninja по ${best.lc} лотам. Кнопка «Оценить цену» добавит разбор от Claude.`;
+  box.innerHTML = `<div class="scroll"><table><thead><tr><th colspan="2">Вариант</th><th>Цена</th><th>Лотов</th></tr></thead><tbody>${u.map(x => `<tr><td class="icn">${x.i && DATA.icons[x.i] ? `<img alt="" src="${DATA.icons[x.i]}" style="width:32px;height:32px;object-fit:contain">` : ""}</td><td>${esc(x.b)}${x.x ? " · осквернён" : ""} ${chg(x.c)}</td><td class="n">${esc(fmtP(x.d * (rate() || L().rate)))}</td><td class="n">${x.lc}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function renderTrade() {
+  try { renderNinjaUnique(); } catch {}
+  const league = $("league").value.trim() || "Standard";
+  const q = tradeQuery();
+  $("qjson").textContent = JSON.stringify(q, null, 2);
+  $("trade").href = "https://www.pathofexile.com/trade2/search/poe2/" + encodeURIComponent(league) + "?q=" + encodeURIComponent(JSON.stringify(q));
+}
+
+// ---------- events ----------
+$("btnParse").onclick = () => {
+  const txt = $("raw").value.trim();
+  if (!txt) { setSt("st1", "Вставь текст предмета.", true); return; }
+  const it = parseText(txt); toForm(it);
+  setSt("st1", it.mods.length ? `Разобрано: ${it.mods.length} свойств${it.advanced ? " с тирами (расширенный текст)" : ""}. Проверь и поправь при необходимости.` : "Свойства не нашлись, проверь текст или добавь их вручную.", !it.mods.length);
+};
+$("btnClear").onclick = () => { $("raw").value = ""; toForm({}); clearPrice(); setSt("st1",""); };
+$("btnAdd").onclick = () => { const r = document.createElement("div"); r.className = "modrow"; r.innerHTML = `<input aria-label="Свойство" placeholder="Например: +45 к максимуму здоровья"><button aria-label="Убрать">×</button>`; $("mods").append(r); r.querySelector("input").focus(); };
+$("mods").addEventListener("click", e => { if (e.target.tagName === "BUTTON") { e.target.parentElement.remove(); readForm(); } });
+$("mods").addEventListener("input", readForm);
+for (const id of ["cat","rar","nm","base","ilvl","q","cor","league"]) $(id).addEventListener("input", readForm);
+function setSt(id, msg, err) { const el = $(id); el.textContent = msg; el.classList.toggle("err", !!err); }
+
+function setImage(f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  imageBlob = f;
+  const url = URL.createObjectURL(f);
+  $("dropTxt").innerHTML = `<img alt="Скриншот предмета" src="${url}">`;
+  $("btnVision").disabled = !sample || !visionOk;
+  setSt("st1", visionOk ? "Скриншот загружен. Нажми «Распознать скриншот»." : "Распознавание картинок здесь недоступно, вставь текст через Ctrl+C.", !visionOk);
+}
+$("file").addEventListener("change", e => setImage(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); setImage(e.dataTransfer.files[0]); });
+document.addEventListener("paste", e => { const f = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type)); if (f) { e.preventDefault(); setImage(f); } });
+
+// ---------- Claude ----------
+let sample = null, visionOk = false, ctl = null;
+const ERR = {not_granted:"Доступ к Claude не разрешён для этой страницы.", rate_limited:"Слишком много запросов, попробуй через минуту.", sampling_disabled:"Claude недоступен для этого аккаунта.", image_rejected:"Картинка не подошла, попробуй PNG или JPG поменьше.", invalid_json:"Ответ не разобрался, попробуй ещё раз.", refused:"Claude отказался отвечать на этот запрос.", session_expired:"Нужно заново войти в Claude."};
+const errMsg = e => ERR[e?.code] || "Не получилось, попробуй ещё раз.";
+
+(async () => {
+  try { sample = await window.claude?.use?.("sample"); } catch { sample = null; }
+  if (!sample) { setSt("st2", "Оценка работает, когда страница открыта в Claude. Разбор текста и ссылка на трейд работают и так."); return; }
+  try { visionOk = !!(await sample.limits()).images; } catch { visionOk = false; }
+  $("btnPrice").disabled = false; $("rbtnPrice").disabled = false;
+  if (imageBlob) $("btnVision").disabled = !visionOk;
+  if (rImage) $("rbtnVision").disabled = !visionOk;
+  if (aImage) $("abtnVision").disabled = !visionOk;
+})();
+
+$("btnVision").onclick = async () => {
+  if (!sample || !imageBlob) return;
+  $("btnVision").disabled = true; setSt("st1", "Читаю скриншот...");
+  try {
+    const it = await sample.json(
+`На картинке скриншот подсказки предмета из Path of Exile 2. Перепиши его данные точно как на картинке, на том же языке. Ничего не выдумывай: если строка не читается, пропусти её.
+Ответь только JSON такого вида:
+{"cls":"класс предмета, например Spears или Кольца","rarity":"normal|magic|rare|unique","name":"имя (у редких и уникальных, иначе пусто)","base":"базовый предмет","ilvl":"уровень предмета числом или пусто","quality":"качество числом без % или пусто","corrupted":false,"implicit":["неявные свойства и руны"],"mods":["явные свойства, каждое строкой как в игре"]}`,
+      {images: imageBlob, modelTier: "default"});
+    it.cat = pick(CLASS_MAP, (it.cls || "") + " " + (it.base || ""));
+    toForm(it);
+    setSt("st1", "Готово. Сверь свойства со скриншотом, распознавание иногда путает цифры.");
+  } catch (e) { setSt("st1", errMsg(e), true); }
+  finally { $("btnVision").disabled = false; }
+};
+
+function clearPrice() { $("pv").textContent = "?"; $("pu").textContent = "пока не оценено"; $("pdrv").innerHTML = ""; $("padv").hidden = true; }
+
+$("btnPrice").onclick = async () => {
+  readForm();
+  if (!item.base && !item.name && !item.mods.length) { setSt("st2", "Сначала добавь предмет.", true); return; }
+  const rate = parseFloat($("rate").value.replace(",", ".")) || 0;
+  ctl = new AbortController();
+  $("btnPrice").disabled = true; $("btnStop").hidden = false;
+  setSt("st2", "Claude оценивает предмет, это займёт до минуты...");
+  try {
+    const r = await sample.json(
+`Ты опытный торговец в Path of Exile 2. Оцени, за сколько этот предмет реально продаётся на официальном трейде (не за сколько выставлен), в лиге "${$("league").value}".
+У тебя нет доступа к живым ценам: опирайся на свои знания о ценности модов, тиров, базы и уровня предмета. Будь осторожен: большинство редких предметов без сильных модов почти ничего не стоят. Если знания могут быть устаревшими для текущей лиги, понизь уверенность.
+Курс пользователя: 1 divine = ${rate || "неизвестно"} exalted. Цены до ~1 divine давай в exalted, дороже в divine.
+
+Предмет:
+${JSON.stringify(item, null, 1)}
+
+Ответь только JSON, тексты по-русски:
+{"min":число,"max":число,"currency":"exalted"|"divine","confidence":"низкая"|"средняя"|"высокая","summary":"1-2 предложения, почему такая цена","drivers":[{"mod":"свойство или признак","effect":"+"|"-"|"0","note":"коротко"}],"search":"какие 2-4 свойства и с какими минимальными значениями искать на трейде, чтобы проверить цену"}`,
+      {modelTier: "complex", signal: ctl.signal});
+    showPrice(r, rate);
+    setSt("st2", "");
+  } catch (e) { if (e?.code !== "cancelled") setSt("st2", errMsg(e), true); else setSt("st2", "Остановлено."); }
+  finally { $("btnPrice").disabled = false; $("btnStop").hidden = true; }
+};
+$("btnStop").onclick = () => ctl?.abort();
+
+function fmt(n) { return (Math.round(n * 10) / 10).toLocaleString("ru-RU"); }
+function showPrice(r, rate) {
+  const min = +r.min || 0, max = +r.max || min, cur = r.currency === "divine" ? "divine" : "exalted";
+  $("pv").textContent = min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`;
+  let alt = "";
+  if (rate > 0) alt = cur === "divine" ? ` ≈ ${fmt(min * rate)}–${fmt(max * rate)} ex` : (max >= rate * 0.2 ? ` ≈ ${fmt(min / rate)}–${fmt(max / rate)} div` : "");
+  $("pu").textContent = (cur === "divine" ? "divine" : "exalted") + alt;
+  $("psum").textContent = `Уверенность: ${r.confidence || "?"}. ${r.summary || ""}`;
+  $("pdrv").innerHTML = (Array.isArray(r.drivers) ? r.drivers : []).slice(0, 8).map(d => {
+    const e = d.effect === "+" ? ["p","+"] : d.effect === "-" ? ["m","−"] : ["z","·"];
+    return `<li><span class="${e[0]}">${e[1]}</span><span><b>${esc(d.mod)}</b> ${esc(d.note)}</span></li>`;
+  }).join("");
+  $("padv").hidden = !r.search; $("padv").textContent = r.search ? "Как проверить на трейде: " + r.search : "";
+  const tag = $("tag"); tag.classList.remove("fresh"); void tag.offsetWidth; tag.classList.add("fresh");
+}
+
+// ---------- resources (prices.json is built from poe.ninja exchange data) ----------
+let DATA = null;
+const qty = {};             // name -> count
+const extra = [];           // names not in poe.ninja data (hand-added or from screenshot)
+let rCat = 0, rImage = null, rCtl = null, rPrices = {};
+const L = () => DATA?.leagues?.[$("league").value];
+const rate = () => parseFloat($("rate").value.replace(",", ".")) || 0;
+function ninja(name) { for (const c of L()?.cats || []) { const it = c.items.find(i => i.n === name); if (it) return it; } return null; }
+function iconOf(it) { return it && DATA.icons[it.i] ? `<img alt="" src="${DATA.icons[it.i]}" loading="lazy">` : `<span class="ic"></span>`; }
+function exOf(it) { return it.d * (rate() || L().rate); }
+function fmtP(ex) { const r = rate() || L().rate; return ex >= r ? fmt(ex / r) + " div" : ex >= 10 ? Math.round(ex).toLocaleString("ru-RU") + " ex" : fmt(ex) + " ex"; }
+function chg(c) { return c == null ? "" : `<span class="${c >= 0 ? "up" : "dn"}">${c >= 0 ? "▲" : "▼"}${Math.abs(Math.round(c))}%</span>`; }
+
+function renderCats() {
+  $("rcats").innerHTML = L().cats.map((c, i) => `<button aria-pressed="${i === rCat}" data-i="${i}">${esc(c.t)}</button>`).join("") + `<button aria-pressed="${rCat === -1}" data-i="-1">Выбранные</button>`;
+}
+$("rcats").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rCat = +b.dataset.i; $("rfind").value = ""; [...$("rcats").children].forEach(x => x.setAttribute("aria-pressed", x === b)); renderRes(); });
+$("rfind").addEventListener("input", renderRes);
+
+function resNames() {
+  const f = $("rfind").value.trim().toLowerCase();
+  const all = [...new Set([...L().cats.flatMap(c => c.items.map(i => i.n)), ...extra])];
+  if (f) return all.filter(n => n.toLowerCase().includes(f)).slice(0, 120);
+  if (rCat === -1) return Object.keys(qty).filter(n => qty[n] > 0);
+  return L().cats[rCat].items.map(i => i.n);
+}
+function renderRes() {
+  if (!DATA) return;
+  const names = resNames();
+  $("rlist").innerHTML = names.length ? names.map(n => { const it = ninja(n);
+    return `<label class="ri${qty[n] ? " on" : ""}">${iconOf(it)}<span>${esc(n)}<small>${it ? esc(fmtP(exOf(it))) + " " + chg(it.c) : "нет на poe.ninja"}</small></span><input type="number" min="0" inputmode="numeric" value="${qty[n] || ""}" data-n="${esc(n)}" aria-label="Количество"></label>`; }).join("") : `<p class="note">Ничего не найдено.</p>`;
+  renderResTable();
+}
+$("rlist").addEventListener("input", e => { const n = e.target.dataset.n; if (!n) return; const v = Math.max(0, parseInt(e.target.value) || 0); if (v) qty[n] = v; else delete qty[n]; e.target.closest(".ri").classList.toggle("on", !!v); renderResTable(); });
+function addExtra(name, count) { name = name.trim(); if (!name) return; if (!ninja(name) && !extra.includes(name)) extra.push(name); if (count) qty[name] = (qty[name] || 0) + count; else if (!qty[name]) qty[name] = 1; }
+$("rcustomAdd").onclick = () => { addExtra($("rcustom").value); $("rcustom").value = ""; rCat = -1; renderCats(); renderRes(); };
+$("rbtnReset").onclick = () => { for (const k in qty) delete qty[k]; rPrices = {}; renderRes(); };
+
+function unitEx(n) { const it = ninja(n); if (it) return {ex: exOf(it), src: "ninja"}; const p = rPrices[n]; if (!p) return null; return {ex: p.currency === "divine" ? p.price * rate() : p.price, src: "claude", note: p.note}; }
+function renderResTable() {
+  if (!DATA) return;
+  saveState();
+  const sel = Object.keys(qty).filter(n => qty[n] > 0);
+  let total = 0, known = 0;
+  $("rtbody").innerHTML = sel.length ? sel.map(n => {
+    const u = unitEx(n), sum = u ? u.ex * qty[n] : null;
+    if (u) { total += sum; known++; }
+    return `<tr><td class="icn">${iconOf(ninja(n))}</td><td>${esc(n)}${u?.src === "claude" ? `<div class="note" style="margin:2px 0 0">оценка Claude${u.note ? ": " + esc(u.note) : ""}</div>` : ""}</td><td class="n">${qty[n]}</td><td class="n">${u ? esc(fmtP(u.ex)) : "—"}</td><td class="n">${sum == null ? "—" : Math.round(sum).toLocaleString("ru-RU")}</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="note">Впиши количество хотя бы у одной позиции слева.</td></tr>`;
+  const r = rate() || L().rate;
+  if (known) { $("rtv").textContent = total >= r ? fmt(total / r) + " div" : Math.round(total) + " ex"; $("rtu").textContent = `${total >= r ? "≈ " + Math.round(total).toLocaleString("ru-RU") + " ex, " : ""}оценено ${known} из ${sel.length} позиций`; }
+  else { $("rtv").textContent = "?"; $("rtu").textContent = `выбрано ${sel.length} позиций`; }
+  $("rbtnPrice").hidden = !sel.some(n => !ninja(n) && !rPrices[n]);
+}
+
+$("rbtnPrice").onclick = async () => {
+  const sel = Object.keys(qty).filter(n => qty[n] > 0 && !ninja(n));
+  if (!sel.length || !sample) return;
+  rCtl = new AbortController();
+  $("rbtnPrice").disabled = true; $("rbtnStop").hidden = false;
+  setSt("rst2", "Claude оценивает позиции, которых нет на poe.ninja...");
+  const ref = L().cats[0].items.slice(0, 15).map(i => `${i.n}: ${fmtP(exOf(i))}`).join("; ");
+  try {
+    const r = await sample.json(
+`Ты опытный торговец в Path of Exile 2, лига "${$("league").value}". Оцени цену ОДНОЙ штуки каждого ресурса. Живых цен на них нет; для ориентира текущие цены валюты с poe.ninja: ${ref}. 1 divine = ${rate()} exalted.
+Ресурсы: ${JSON.stringify(sel)}
+Ответь только JSON-массивом: [{"name":"как в списке","price":число,"currency":"exalted"|"divine","note":"коротко по-русски, насколько уверен"}]`,
+      {modelTier: "default", signal: rCtl.signal});
+    for (const p of Array.isArray(r) ? r : []) if (p && qty[p.name] != null) rPrices[p.name] = {price: +p.price || 0, currency: p.currency === "divine" ? "divine" : "exalted", note: String(p.note || "")};
+    renderResTable(); setSt("rst2", "");
+  } catch (e) { setSt("rst2", e?.code === "cancelled" ? "Остановлено." : errMsg(e), e?.code !== "cancelled"); }
+  finally { $("rbtnPrice").disabled = false; $("rbtnStop").hidden = true; }
+};
+$("rbtnStop").onclick = () => rCtl?.abort();
+$("rate").addEventListener("input", renderRes);
+$("league").addEventListener("change", () => { if (!DATA) return; $("rate").value = L().rate; rCat = Math.min(rCat, L().cats.length - 1); for (const k in qty) delete qty[k]; const st = loadState(); Object.assign(qty, st.qty || {}); fillNames(); renderCats(); renderRes(); renderCraft(); renderMech(); renderAldur(); readForm(); });
+$("rate").addEventListener("input", () => { calcCraft(); calcMech(); renderAldur(); });
+
+// Refresh button: fires the on-demand scheduled task; it rebuilds prices.json and republishes this page.
+const TRIGGER = "trig_01E2Bu4wyAekSSsHDnDTRBGn";
+let mcp = null;
+(async () => { try { mcp = await window.claude?.use?.("mcp"); } catch { mcp = null; } $("btnRefresh").hidden = !mcp; })();
+$("btnRefresh").onclick = async () => {
+  if (!mcp) return;
+  $("btnRefresh").disabled = true; $("refSt").textContent = "запускаю обновление...";
+  try {
+    await mcp.callTool("Claude Code Remote", "fire_trigger", {trigger_id: TRIGGER}, {cache: false});
+    $("refSt").textContent = "обновление запущено, новые цены появятся через 3–5 минут (страница обновится)";
+  } catch (e) {
+    if (["blocked_by_policy", "not_granted", "server_not_connected"].includes(e?.code)) $("btnRefresh").hidden = true;
+    $("refSt").textContent = "не получилось запустить обновление, попроси меня в чате";
+  } finally { setTimeout(() => { $("btnRefresh").disabled = false; }, 60000); }
+};
+
+// ---------- state kept in this browser ----------
+function loadState() { try { return JSON.parse(localStorage.getItem("poe2state:" + $("league").value) || "{}"); } catch { return {}; } }
+function saveState() {
+  if (!DATA) return;
+  try { localStorage.setItem("poe2state:" + $("league").value, JSON.stringify({qty, extra, craft, mech, aldur, craftOpts: {base: $("cbase").value, chance: $("cchance").value, tries: $("ctries").value}})); } catch {}
+}
+function fillNames() {
+  $("allnames").innerHTML = [...new Set(L().cats.flatMap(c => c.items.map(i => i.n)))].map(n => `<option value="${esc(n)}">`).join(""); $("resnames").innerHTML = L().cats.filter(c => c.t !== "Уники").flatMap(c => c.items).map(i => `<option value="${esc(i.n)}">`).join(""); }
+const num = v => parseFloat(String(v).replace(",", ".")) || 0;
+
+// ---------- craft ----------
+const CRAFT_PRESETS = [
+  ["Exalted + Greater Exaltation", [["Exalted Orb", 1], ["Omen of Greater Exaltation", 1]]],
+  ["Chaos + Whittling", [["Chaos Orb", 1], ["Omen of Whittling", 1]]],
+  ["Annul + Sinistral", [["Orb of Annulment", 1], ["Omen of Sinistral Annulment", 1]]],
+  ["Perfect Exalted", [["Perfect Exalted Orb", 1]]],
+  ["Fracturing Orb", [["Fracturing Orb", 1]]],
+];
+let craft = [["Exalted Orb", 1], ["Omen of Greater Exaltation", 1]];
+$("cpresets").innerHTML = CRAFT_PRESETS.map(([t], i) => `<button data-i="${i}" aria-pressed="false">${esc(t)}</button>`).join("");
+$("cpresets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; craft = CRAFT_PRESETS[+b.dataset.i][1].map(r => [...r]); renderCraft(); });
+function unitByName(n) { const it = DATA && ninja(n); return it ? exOf(it) : null; }
+function renderCraft() {
+  $("crows").innerHTML = craft.map(([n, q], i) => `<div class="crow" data-i="${i}">${DATA ? iconOf(ninja(n)) : `<span class="ic"></span>`}<input list="resnames" value="${esc(n)}" data-k="n" aria-label="Ресурс" placeholder="Название ресурса"><input type="number" min="0" value="${q}" data-k="q" aria-label="Штук за попытку"><button aria-label="Убрать">×</button></div>`).join("");
+  calcCraft();
+}
+function calcCraft() {
+  if (!DATA) return;
+  saveState();
+  let per = 0, missing = [];
+  const lines = craft.map(([n, q]) => { const u = unitByName(n); if (u == null) { if (n) missing.push(n); return ""; } per += u * q; return `<tr><td>${esc(n)} × ${q}</td><td class="n">${esc(fmtP(u * q))}</td></tr>`; }).join("");
+  const base = num($("cbase").value), p = Math.min(100, Math.max(0.01, num($("cchance").value))) / 100, n = Math.max(1, parseInt($("ctries").value) || 1);
+  $("ctv").textContent = fmtP(per);
+  $("ctu").textContent = "за попытку" + (missing.length ? `, без цены: ${missing.join(", ")}` : "");
+  $("ctbody").innerHTML = lines
+    + `<tr><td><b>Ожидаемо до успеха</b> (в среднем ${fmt(1 / p)} попыток, плюс база)</td><td class="n"><b>${esc(fmtP(per / p + base))}</b></td></tr>`
+    + `<tr><td>${n} попыток подряд, плюс база</td><td class="n">${esc(fmtP(per * n + base))}</td></tr>`
+    + `<tr><td>Шанс хотя бы одного успеха за ${n} попыток</td><td class="n">${Math.round((1 - (1 - p) ** n) * 100)}%</td></tr>`;
+}
+$("crows").addEventListener("input", e => { const r = e.target.closest(".crow"); if (!r) return; const i = +r.dataset.i; if (e.target.dataset.k === "n") craft[i][0] = e.target.value.trim(); else craft[i][1] = Math.max(0, num(e.target.value)); if (e.target.dataset.k === "n") r.firstElementChild.outerHTML = iconOf(ninja(craft[i][0])); calcCraft(); });
+$("crows").addEventListener("click", e => { if (e.target.tagName !== "BUTTON") return; craft.splice(+e.target.closest(".crow").dataset.i, 1); renderCraft(); });
+$("cadd").onclick = () => { craft.push(["", 1]); renderCraft(); $("crows").lastElementChild?.querySelector("input")?.focus(); };
+for (const id of ["cbase", "cchance", "ctries"]) $(id).addEventListener("input", calcCraft);
+
+// ---------- mechanics: combine N inputs into one output ----------
+let mech = [["Breach Splinter", 300, "Breachstone"], ["Simulacrum Splinter", 300, "Simulacrum"]];
+function renderMech() {
+  $("mrows").innerHTML = mech.map(([a, k, b], i) => `<div class="mrow" data-i="${i}"><div class="io"><input type="number" min="1" value="${k}" data-k="k" aria-label="Сколько штук"><input list="resnames" value="${esc(a)}" data-k="a" aria-label="Что собираем"><span class="arr">→</span><input class="out" list="resnames" value="${esc(b)}" data-k="b" aria-label="Что получаем"><button aria-label="Убрать">×</button></div><div class="verdict" id="mv${i}"></div></div>`).join("");
+  calcMech();
+}
+function calcMech() {
+  if (!DATA) return;
+  saveState();
+  const parts = [];
+  mech.forEach(([a, k, b], i) => {
+    const ua = unitByName(a), ub = unitByName(b), el = $("mv" + i);
+    if (!el) return;
+    if (ua == null || ub == null) { el.textContent = "Нет цены для " + [ua == null ? a : "", ub == null ? b : ""].filter(Boolean).join(" и "); return; }
+    const cost = ua * k, diff = ub - cost;
+    el.innerHTML = `${k} × ${esc(a)} = ${esc(fmtP(cost))}, а ${esc(b)} стоит ${esc(fmtP(ub))}. ` + (Math.abs(diff) < cost * 0.03 ? "Почти без разницы." : diff > 0 ? `<b>Собирать выгоднее на ${esc(fmtP(diff))}</b>.` : `<b>Продавать по отдельности выгоднее на ${esc(fmtP(-diff))}</b>.`);
+    parts.push([a, b, diff]);
+  });
+  $("msum").innerHTML = parts.length ? parts.map(([a, b, d]) => `<div class="verdict" style="margin-top:6px">${d > 0 ? "✓ Собирай" : "✗ Продавай"}: ${esc(a)} → ${esc(b)}</div>`).join("") : "Добавь пару, чтобы сравнить.";
+}
+$("mrows").addEventListener("input", e => { const r = e.target.closest(".mrow"); if (!r) return; const i = +r.dataset.i, k = e.target.dataset.k; if (k === "k") mech[i][1] = Math.max(1, parseInt(e.target.value) || 1); else mech[i][k === "a" ? 0 : 2] = e.target.value.trim(); calcMech(); });
+$("mrows").addEventListener("click", e => { if (e.target.tagName !== "BUTTON") return; mech.splice(+e.target.closest(".mrow").dataset.i, 1); renderMech(); });
+$("madd").onclick = () => { mech.push(["", 10, ""]); renderMech(); };
+
+// ---------- Runes of Aldur: value each reward option of a Remnant ----------
+let aldur = [];   // [{runes:[], reward, count, mods}]
+let aImage = null;
+function findItem(name) {
+  if (!DATA || !name) return null;
+  const n = name.replace(/[’‘`]/g, "'").replace(/^is\s+/i, "").toLowerCase().trim(), all = L().cats.flatMap(c => c.items);
+  return all.find(i => i.n.toLowerCase() === n) || all.find(i => i.n.toLowerCase().startsWith(n + " (")) || (n.length > 5 ? all.find(i => i.n.toLowerCase().includes(n) || n.includes(i.n.toLowerCase())) : null) || null;
+}
+function renderAldur() {
+  if (!DATA) return;
+  saveState();
+  const rows = aldur.map((o, i) => { const it = findItem(o.reward); return {o, i, it, v: it ? exOf(it) * (o.count || 1) : null}; });
+  const best = rows.filter(r => r.v != null).sort((a, b) => b.v - a.v)[0];
+  rows.sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
+  $("atbody").innerHTML = rows.length ? rows.map(r => `<tr class="${r === best ? "best" : ""}"><td class="icn">${iconOf(r.it)}</td><td>${esc(r.o.reward)}${r.it && r.it.n !== r.o.reward ? ` <span class="note">(${esc(r.it.n)})</span>` : ""}${r.o.runes?.length ? `<div class="al-runes">${esc(r.o.runes.join(" + "))}</div>` : ""}${r.o.mods ? `<div class="al-runes">${esc(r.o.mods)}</div>` : ""}</td><td class="n">${r.o.count || 1}</td><td class="n">${r.v == null ? "нет на poe.ninja" : esc(fmtP(r.v))}</td><td><button data-i="${r.i}" aria-label="Убрать" style="min-height:32px;padding:0 10px">×</button></td></tr>`).join("") : `<tr><td colspan="5" class="note">Загрузи скрин или добавь варианты вручную.</td></tr>`;
+  $("atv").textContent = best ? fmtP(best.v) : "?";
+  $("atu").textContent = best ? "самый дорогой: " + best.o.reward : "самый дорогой результат";
+}
+$("atbody").addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (!b) return; aldur.splice(+b.dataset.i, 1); renderAldur(); });
+$("aadd").onclick = () => { const n = $("aname").value.trim(); if (!n) return; aldur.push({runes: [], reward: n, count: Math.max(1, parseInt($("acount").value) || 1)}); $("aname").value = ""; renderAldur(); };
+$("aclear").onclick = () => { aldur = []; renderAldur(); };
+function setAImage(f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  aImage = f;
+  $("adropTxt").innerHTML = `<img alt="Скриншот вариантов рун" src="${URL.createObjectURL(f)}">`;
+  $("abtnVision").disabled = !sample || !visionOk;
+  setSt("ast1", visionOk ? "Скрин загружен. Нажми «Распознать варианты»." : "Распознавание картинок здесь недоступно, добавь варианты вручную.", !visionOk);
+}
+$("afile").addEventListener("change", e => setAImage(e.target.files[0]));
+const adrop = $("adrop");
+adrop.addEventListener("dragover", e => { e.preventDefault(); adrop.classList.add("over"); });
+adrop.addEventListener("dragleave", () => adrop.classList.remove("over"));
+adrop.addEventListener("drop", e => { e.preventDefault(); adrop.classList.remove("over"); setAImage(e.dataTransfer.files[0]); });
+$("abtnVision").onclick = async () => {
+  if (!sample || !aImage) return;
+  $("abtnVision").disabled = true; setSt("ast1", "Читаю варианты на скрине...");
+  try {
+    const known = DATA ? [...new Set(L().cats.flatMap(c => c.items.map(i => i.n.replace(/ \(.*\)$/, ""))))] : [];
+    const list = await sample.json(
+`На картинке скриншот из Path of Exile 2 (механика Runes of Aldur). Найди окно "Runeshape Combinations": каждая строка это ряд значков рун и справа название результата, например "Fenumus' Rune of Spinning" (служебное слово "is" перед названием не включай). Перечисли КАЖДУЮ строку: название результата ровно как на экране, по-английски; в runes кратко опиши значки рун, если их можно различить, иначе оставь пустым. Если открыта всплывающая подсказка руны, её свойство (например "Gloves: 8% increased Cast Speed") добавь в mods той строки. Если результат есть в этом списке, бери название ровно оттуда: ${JSON.stringify(known)}. Не придумывай то, чего не видно.
+Ответь только JSON-массивом: [{"runes":[],"reward":"...","count":1,"mods":""}]`,
+      {images: aImage, modelTier: "default"});
+    let n = 0;
+    for (const o of Array.isArray(list) ? list : []) if (o?.reward) { aldur.push({runes: Array.isArray(o.runes) ? o.runes.map(String) : [], reward: String(o.reward), count: Math.max(1, parseInt(o.count) || 1), mods: o.mods ? String(o.mods) : ""}); n++; }
+    renderAldur();
+    setSt("ast1", n ? `Найдено комбинаций: ${n}. Сверь со скрином, распознавание может ошибаться.` : "Варианты не распознались, добавь их вручную.", !n);
+  } catch (e) { setSt("ast1", errMsg(e), true); }
+  finally { $("abtnVision").disabled = false; }
+};
+
+fetch("prices.json").then(r => r.json()).then(d => {
+  DATA = d; $("rate").value = L().rate;
+  $("upd").textContent = "цены poe.ninja от " + new Date(d.updated).toLocaleString("ru-RU", {day: "numeric", month: "long", hour: "2-digit", minute: "2-digit"});
+  const st = loadState();
+  if (st.qty) { Object.assign(qty, st.qty); (st.extra || []).forEach(n => extra.includes(n) || extra.push(n)); }
+  else Object.assign(qty, {"Divine Orb": 2, "Exalted Orb": 140, "Omen of Whittling": 1, "Breach Splinter": 60});
+  if (st.craft) craft = st.craft;
+  if (st.mech) mech = st.mech;
+  if (st.aldur) aldur = st.aldur;
+  else aldur = [{runes: [], reward: "Fenumus' Rune of Spinning", count: 1, mods: "пример с твоего скрина · Gloves: 8% increased Cast Speed"}, {runes: [], reward: "Fenumus' Rune of Agony", count: 1, mods: "пример с твоего скрина"}, {runes: [], reward: "Fenumus' Rune of Draining", count: 1, mods: "пример с твоего скрина"}];
+  if (st.craftOpts) { $("cbase").value = st.craftOpts.base; $("cchance").value = st.craftOpts.chance; $("ctries").value = st.craftOpts.tries; }
+  fillNames(); renderCats(); renderRes(); renderCraft(); renderMech(); renderAldur(); readForm();
+}).catch(() => { $("upd").textContent = "цены poe.ninja не загрузились"; });
+
+function setRImage(f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  rImage = f;
+  $("rdropTxt").innerHTML = `<img alt="Скриншот тайника" src="${URL.createObjectURL(f)}">`;
+  $("rbtnVision").disabled = !sample || !visionOk;
+  setSt("rst1", visionOk ? "Скриншот загружен." : "Распознавание картинок здесь недоступно.", !visionOk);
+}
+$("rfile").addEventListener("change", e => setRImage(e.target.files[0]));
+const rdrop = $("rdrop");
+rdrop.addEventListener("dragover", e => { e.preventDefault(); rdrop.classList.add("over"); });
+rdrop.addEventListener("dragleave", () => rdrop.classList.remove("over"));
+rdrop.addEventListener("drop", e => { e.preventDefault(); rdrop.classList.remove("over"); setRImage(e.dataTransfer.files[0]); });
+$("rbtnVision").onclick = async () => {
+  if (!sample || !rImage) return;
+  $("rbtnVision").disabled = true; setSt("rst1", "Считаю ресурсы на скриншоте...");
+  try {
+    const known = DATA ? L().cats.flatMap(c => c.items.map(i => i.n)) : [];
+    const list = await sample.json(
+`На картинке вкладка тайника или инвентарь из Path of Exile 2. Перечисли видимые стопки валюты и ресурсов с количествами (число в углу иконки). Если предмет есть в этом списке, используй название ровно оттуда: ${JSON.stringify(known)}. Иначе английское название как в игре. Не угадывай нечитаемое.
+Ответь только JSON-массивом: [{"name":"...","count":число}]`,
+      {images: rImage, modelTier: "default"});
+    let n = 0;
+    for (const x of Array.isArray(list) ? list : []) if (x?.name && +x.count > 0) { addExtra(String(x.name), +x.count); n++; }
+    rCat = -1; [...$("rcats").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.i === "-1"));
+    renderRes();
+    setSt("rst1", n ? `Добавлено позиций: ${n}. Проверь количества в списке.` : "Ничего не распознано.", !n);
+  } catch (e) { setSt("rst1", errMsg(e), true); }
+  finally { $("rbtnVision").disabled = false; }
+};
+
+const TABS = {item: "viewItem", res: "viewRes", craft: "viewCraft", mech: "viewMech", aldur: "viewAldur"};
+function showTab(t) {
+  if (!TABS[t]) t = "item";
+  for (const k in TABS) { $(TABS[k]).hidden = k !== t; $("tab" + k[0].toUpperCase() + k.slice(1)).setAttribute("aria-selected", k === t); }
+  try { localStorage.setItem("poe2tab", t); } catch {}
+}
+for (const k in TABS) $("tab" + k[0].toUpperCase() + k.slice(1)).onclick = () => showTab(k);
+try { showTab(localStorage.getItem("poe2tab") || "item"); } catch {}
+
+// opening state: example item
+$("raw").value = EXAMPLE;
+toForm(parseText(EXAMPLE));
+setSt("st1", "Это пример. Замени его своим предметом.");
+}
+</script>
