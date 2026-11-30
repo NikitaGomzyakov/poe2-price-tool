@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.2.2
+// @version      0.3.0
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2.
 // @match        https://www.pathofexile.com/trade2*
 // @run-at       document-idle
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @connect      poe.ninja
 // @updateURL    https://raw.githubusercontent.com/NikitaGomzyakov/poe2-price-tool/main/userscript/poe2-trade-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/NikitaGomzyakov/poe2-price-tool/main/userscript/poe2-trade-helper.user.js
 // ==/UserScript==
@@ -104,6 +105,27 @@
     }
     return null;
   }
+
+  // currency values in exalted, from poe.ninja (cached 1 hour), so prices in chaos/divine/exalted can be compared
+  async function getRates(league) {
+    const key = "p2th:rates:" + league;
+    try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && Date.now() - c.at < 3600000) return c.data; } catch {}
+    if (typeof GM_xmlhttpRequest !== "function") return null;
+    const d = await new Promise(res => GM_xmlhttpRequest({
+      method: "GET", timeout: 15000,
+      url: "https://poe.ninja/poe2/api/economy/exchange/current/overview?type=Currency&league=" + encodeURIComponent(league),
+      onload: r => { try { res(JSON.parse(r.responseText)); } catch { res(null); } }, onerror: () => res(null), ontimeout: () => res(null)
+    }));
+    if (!d || !d.lines || !d.core) return null;
+    const ex = d.core.rates && d.core.rates.exalted;  // exalted per 1 divine
+    if (!ex) return null;
+    const data = {};
+    for (const l of d.lines) if (l.id && l.primaryValue) data[l.id] = l.primaryValue * ex;
+    data.divine = ex; data.exalted = 1;
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch {}
+    return data;
+  }
+  const fmtEx = (v, rates) => rates && rates.divine && v >= rates.divine ? `${Math.round(v / rates.divine * 10) / 10} divine` : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} exalted`;
 
   function leagueFromUrl() {
     const m = location.pathname.match(/\/trade2\/(?:search|exchange)\/poe2\/([^/]+)/);
@@ -272,7 +294,15 @@
         if (f.status === 429) break;
         if (f.ok) for (const x of (await f.json()).result || []) if (x && x.listing && x.listing.price) { rows.push({ p: x.listing.price, ...similarity(on, x.item) }); if (!window.p2thDbg) window.p2thDbg = x.item; }
       }
-      if (rows.length) {
+      const rates = sim ? await getRates(league) : null;
+      if (rates) for (const x of rows) x.ex = rates[x.p.currency] != null ? x.p.amount * rates[x.p.currency] : null;
+      if (rows.length && sim && rates) {
+        const best = rows.filter(x => x.ex != null).sort((a, b) => b.score - a.score || a.ex - b.ex);
+        let top = best.filter(x => x.score >= 60).slice(0, 5);
+        if (!top.length) top = best.slice(0, 3);
+        if (top.length) summary += `<br>Оценка по ${top.length} самым похожим: <b>~${fmtEx(median(top.map(x => x.ex)), rates)}</b> (похожесть ${top.map(x => x.score + "%").join(", ")}).`;
+        summary += `<table>` + best.slice(0, 8).map(x => `<tr><td>${x.score}%</td><td><b style="font-size:13px">${x.p.amount} ${esc(x.p.currency)}</b>${x.p.currency !== "exalted" ? `<br><span class="mi">≈ ${fmtEx(x.ex, rates)}</span>` : ""}</td><td class="mi">${x.missing.length ? "нет: " + x.missing.map(esc).join("; ") : "все свойства есть"}</td></tr>`).join("") + `</table>`;
+      } else if (rows.length) {
         const byCur = {};
         for (const x of rows) (byCur[x.p.currency] = byCur[x.p.currency] || []).push(x);
         const [cur, list] = Object.entries(byCur).sort((a, b) => b[1].length - a[1].length)[0];
