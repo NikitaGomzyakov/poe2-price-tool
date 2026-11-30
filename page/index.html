@@ -21,6 +21,7 @@ h1{font:700 clamp(32px,4.4vw,46px)/1.05 "Alegreya SC",serif;letter-spacing:-.01e
 @media(max-width:899px){.right{order:-1}}
 .panel{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:16px}
 .panel+.panel{margin-top:16px}
+table.lv{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}table.lv th{text-align:left;color:var(--mute);font-weight:500}table.lv td,table.lv th{padding:5px 6px;border-top:1px solid var(--edge);vertical-align:top}
 h2{font:700 20px/1.2 "Alegreya SC",serif;color:var(--gold);margin:0 0 10px}
 label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 input,select,textarea{width:100%;font:16px "Alegreya Sans",sans-serif;color:var(--ink);background:#0f0c09;border:1px solid var(--edge);border-radius:4px;padding:9px 10px}
@@ -250,6 +251,14 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
         <p class="note">Лига и курс divine берутся из строки над вкладками, курс подставляется с poe.ninja.</p>
         <div class="btns"><button class="primary" id="btnPrice" disabled>Оценить цену</button><button id="btnStop" hidden>Стоп</button></div>
         <div class="status" id="st2"></div>
+      </div>
+
+      <div class="panel" id="p2live">
+        <h2>4. Живая цена с трейда</h2>
+        <p class="note" id="lvNote">Работает, если в этом браузере установлен скрипт Tampermonkey «PoE2 Trade Helper» версии 0.4 или новее. Ищу скрипт...</p>
+        <div class="btns"><button class="primary" id="btnLive" disabled>Живая цена</button></div>
+        <div class="status" id="stLive"></div>
+        <div id="lvRes"></div>
       </div>
     </div>
 
@@ -523,6 +532,39 @@ ${JSON.stringify(item, null, 1)}
   finally { $("btnPrice").disabled = false; $("btnStop").hidden = true; }
 };
 $("btnStop").onclick = () => ctl?.abort();
+
+// ---------- live trade price through the Tampermonkey script (it runs in this page and talks to the trade site from the player's browser) ----------
+let liveOk = false, liveId = 0;
+window.addEventListener("message", e => {
+  const d = e.data;
+  if (!d || e.source !== window || !d.p2live) return;
+  if (d.p2live === "hello") {
+    liveOk = true; $("btnLive").disabled = false;
+    $("lvNote").textContent = `Скрипт найден${d.version ? " (версия " + d.version + ")" : ""}. Ищет на трейде похожие вещи: все свойства кроме одного, значения от 80% твоих.`;
+  }
+  if (d.p2live === "res" && d.id === liveId) {
+    if (d.status && !d.done) { setSt("stLive", d.status); return; }
+    $("btnLive").disabled = false;
+    if (d.error) { setSt("stLive", "Не получилось: " + d.error, true); return; }
+    setSt("stLive", d.total ? `Совпадение ${d.used} свойств.` + (d.unmatched?.length ? ` Не нашлись на трейде: ${d.unmatched.join("; ")}.` : "") : "Похожих лотов нет. Проверь свойства или поищи через трейд-сайт.");
+    let h = `<p>Найдено лотов: <b>${d.total}</b>${d.relaxed ? ` (фильтр ослаблен: ${esc(d.relaxed)})` : ""}</p>`;
+    if (d.estimate) h += `<div class="price"><span class="v">~${esc(d.estimate)}</span><span class="u">по ${d.sims.length} самым похожим (похожесть ${d.sims.map(x => x + "%").join(", ")})</span></div>`;
+    if (d.rows?.length) h += `<table class="lv"><tr><th>Похожесть</th><th>Цена</th><th>Чего нет</th></tr>` + d.rows.map(x => `<tr><td>${x.score}%</td><td><b>${esc(x.price)}</b>${x.approx ? `<br><span class="note">≈ ${esc(x.approx)}</span>` : ""}</td><td class="note">${x.missing.length ? x.missing.map(esc).join("; ") : "всё есть"}</td></tr>`).join("") + `</table>`;
+    if (d.dbg) h += `<details><summary class="note">Похожесть 0%: скинь это Claude</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(d.dbg)}</pre></details>`;
+    if (d.url) h += `<p><a href="${esc(d.url)}" target="_blank" rel="noopener">Открыть лоты на трейде</a></p>`;
+    $("lvRes").innerHTML = h;
+  }
+});
+for (const ms of [0, 1500, 4000]) setTimeout(() => { if (!liveOk) window.postMessage({ p2live: "ping" }, "*"); }, ms);
+setTimeout(() => { if (!liveOk) $("lvNote").innerHTML = `Скрипт не найден на этой странице. Нужен Tampermonkey и скрипт «PoE2 Trade Helper» 0.4+: <a href="https://raw.githubusercontent.com/NikitaGomzyakov/poe2-price-tool/main/userscript/poe2-trade-helper.user.js" target="_blank" rel="noopener">установить или обновить</a>. Если скрипт стоит, а кнопка не включилась, значит Claude не даёт ему встроиться сюда, тогда пользуйся «Скопировать для трейда».`; }, 6000);
+$("btnLive").onclick = () => {
+  readForm();
+  if (!item.base && !item.mods.length) { setSt("stLive", "Сначала распознай скриншот или вставь текст предмета.", true); return; }
+  liveId = Date.now();
+  $("btnLive").disabled = true; $("lvRes").innerHTML = ""; setSt("stLive", "Отправляю скрипту...");
+  window.postMessage({ p2live: "req", id: liveId, text: gameText(item), league: $("league").value.trim() || "Standard" }, "*");
+  setTimeout(() => { if ($("btnLive").disabled && $("stLive").textContent === "Отправляю скрипту...") { $("btnLive").disabled = false; setSt("stLive", "Скрипт не ответил. Обнови страницу или скрипт.", true); } }, 8000);
+};
 
 // item in the game's Ctrl+C format, for the trade userscript (useful when the game runs in GeForce Now and Ctrl+C doesn't reach this PC)
 function gameText(it) {
