@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.1.0
+// @version      0.2.0
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2.
 // @match        https://www.pathofexile.com/trade2*
 // @run-at       document-idle
@@ -121,7 +121,10 @@
   #p2th .st{color:#a3977f;font-size:13px}
   #p2th .err{color:#e0634f}
   #p2th .res b{color:#c9a45a;font-size:18px}
-  #p2th.min .b{display:none}`;
+  #p2th.min .b{display:none}
+  #p2th table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  #p2th td{padding:3px 4px;border-top:1px solid #3a2f22;vertical-align:top}
+  #p2th td.mi{color:#a3977f}`;
   const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
 
   const box = document.createElement("div");
@@ -130,7 +133,9 @@
   <div class="b">
     <textarea id="p2th-txt" placeholder="В игре наведи на предмет, нажми Ctrl+Alt+C (или Ctrl+C) и вставь сюда"></textarea>
     <div>Лига <select id="p2th-lg"></select></div>
-    <div>Мин. значения свойств: <input id="p2th-pct" type="number" min="50" max="100" value="90" style="width:60px">% от твоих</div>
+    <div>Режим <select id="p2th-mode"><option value="sim">Похожие (не 1 в 1)</option><option value="all">Точно (все отмеченные)</option></select></div>
+    <div id="p2th-nrow">Должно совпасть свойств: <input id="p2th-n" type="number" min="1" value="1" style="width:50px"> из <span id="p2th-m">0</span></div>
+    <div>Мин. значения свойств: <input id="p2th-pct" type="number" min="50" max="100" value="80" style="width:60px">% от твоих</div>
     <div id="p2th-mods"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="p2th-go">Найти похожие</button></div>
     <div id="p2th-st" class="st"></div>
@@ -151,11 +156,20 @@
     try { idx = buildIndex(await getStats()); } catch (e) { setSt("Не удалось загрузить список свойств с трейд-сайта: " + e.message, true); }
   })();
 
+  function syncN() {
+    const m = $("p2th-mods").querySelectorAll("input[type=checkbox]:checked").length;
+    $("p2th-m").textContent = m;
+    $("p2th-n").max = Math.max(1, m);
+    $("p2th-n").value = Math.max(1, m <= 2 ? m : m - 1);
+  }
+  $("p2th-mode").onchange = () => { $("p2th-nrow").hidden = $("p2th-mode").value !== "sim"; };
   function renderMods() {
+    setTimeout(syncN);
     $("p2th-mods").innerHTML = matched.map((m, i) => m.match
       ? `<label class="m"><input type="checkbox" data-i="${i}" checked> ${esc(m.text)}</label>`
       : `<div class="m no">✗ ${esc(m.text)} (не нашлось на трейде)</div>`).join("");
   }
+  $("p2th-mods").addEventListener("change", syncN);
   $("p2th-txt").addEventListener("input", () => {
     const txt = $("p2th-txt").value.trim();
     if (!txt) { matched = []; renderMods(); return; }
@@ -165,17 +179,44 @@
     setSt(`${item.name ? item.name + ", " : ""}${item.base}${item.ilvl ? ", ilvl " + item.ilvl : ""}. Совпало свойств: ${matched.filter(m => m.match).length} из ${matched.length}.`);
   });
 
+  // listing mod text from the trade API: "[Life|Maximum Life]" markup -> plain text
+  const plain = t => String(t).replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1").replace(/\[([^\]]*)\]/g, "$1");
+  const tplKey = t => norm(toTemplate(t).t.replace(/^\+?#/, "#"));
+  // how close a listed item is to ours, 0..100: average over our checked mods (missing mod = 0)
+  function similarity(on, it) {
+    const theirs = {};
+    for (const k of ["implicitMods", "explicitMods", "fracturedMods", "desecratedMods", "runeMods", "enchantMods"])
+      for (const t of (it && it[k]) || []) { const p = toTemplate(plain(t)); theirs[norm(p.t.replace(/^\+?#/, "#"))] = p.values; }
+    const missing = [];
+    let sum = 0;
+    for (const m of on) {
+      const ours = toTemplate(m.text);
+      const tv = theirs[tplKey(m.text)];
+      if (!tv) { missing.push(m.text); continue; }
+      if (!ours.values.length) { sum += 1; continue; }
+      const a = ours.values.reduce((x, y) => x + y, 0) / ours.values.length;
+      const b = tv.length ? tv.reduce((x, y) => x + y, 0) / tv.length : 0;
+      const mx = Math.max(Math.abs(a), Math.abs(b)) || 1;
+      sum += Math.max(0, 1 - Math.abs(a - b) / mx);
+    }
+    return { score: on.length ? Math.round(sum / on.length * 100) : 100, missing };
+  }
+  const median = arr => { const s = [...arr].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+
   $("p2th-go").onclick = async () => {
     if (!item) { setSt("Сначала вставь текст предмета.", true); return; }
     const league = $("p2th-lg").value;
-    const pct = Math.min(100, Math.max(10, +$("p2th-pct").value || 90)) / 100;
+    const sim = $("p2th-mode").value === "sim";
+    const pct = Math.min(100, Math.max(10, +$("p2th-pct").value || 80)) / 100;
     const on = [...$("p2th-mods").querySelectorAll("input[type=checkbox]")].filter(c => c.checked).map(c => matched[+c.dataset.i]);
     const filters = on.map(m => {
       const f = { id: m.match.id, disabled: false };
       if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
       return f;
     });
-    const q = { query: { status: { option: "online" }, stats: [{ type: "and", filters }], filters: {} }, sort: { price: "asc" } };
+    const n = Math.min(on.length, Math.max(1, +$("p2th-n").value || 1));
+    const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
+    const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
     if (item.base) q.query.type = item.base;
     if (item.rarity === "unique" && item.name) q.query.name = item.name;
     q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
@@ -190,21 +231,31 @@
       const s = await r.json();
       const url = `/trade2/search/poe2/${encodeURIComponent(league)}/${s.id}`;
       let summary = `Найдено лотов: <b>${s.total}</b>.`;
-      if (s.result && s.result.length) {
-        const f = await fetch(`/api/trade2/fetch/${s.result.slice(0, 10).join(",")}?query=${s.id}`);
-        if (f.ok) {
-          const prices = (await f.json()).result.map(x => x && x.listing && x.listing.price).filter(Boolean);
-          if (prices.length) {
-            const byCur = {};
-            for (const p of prices) (byCur[p.currency] = byCur[p.currency] || []).push(p.amount);
-            const main = Object.entries(byCur).sort((a, b) => b[1].length - a[1].length)[0];
-            const arr = main[1].sort((a, b) => a - b);
-            summary += `<br>Самые дешёвые: от <b>${arr[0]} ${esc(main[0])}</b>, медиана первых ${arr.length}: <b>${arr[Math.floor(arr.length / 2)]} ${esc(main[0])}</b>.`;
-          }
+      const ids = (s.result || []).slice(0, sim ? 20 : 10);
+      const rows = [];
+      for (let i = 0; i < ids.length; i += 10) {
+        const f = await fetch(`/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${s.id}`);
+        if (f.status === 429) break;
+        if (f.ok) for (const x of (await f.json()).result || []) if (x && x.listing && x.listing.price) rows.push({ p: x.listing.price, ...similarity(on, x.item) });
+      }
+      if (rows.length) {
+        const byCur = {};
+        for (const x of rows) (byCur[x.p.currency] = byCur[x.p.currency] || []).push(x);
+        const [cur, list] = Object.entries(byCur).sort((a, b) => b[1].length - a[1].length)[0];
+        if (!sim) {
+          const arr = list.map(x => x.p.amount).sort((a, b) => a - b);
+          summary += `<br>Самые дешёвые: от <b>${arr[0]} ${esc(cur)}</b>, медиана первых ${arr.length}: <b>${median(arr)} ${esc(cur)}</b>.`;
+        } else {
+          const best = [...rows].sort((a, b) => b.score - a.score || a.p.amount - b.p.amount);
+          const same = best.filter(x => x.p.currency === cur);
+          let top = same.filter(x => x.score >= 60).slice(0, 5);
+          if (!top.length) top = same.slice(0, 3);
+          summary += `<br>Оценка по ${top.length} самым похожим: <b>~${median(top.map(x => x.p.amount))} ${esc(cur)}</b> (похожесть ${top.map(x => x.score + "%").join(", ")}).`;
+          summary += `<table>` + best.slice(0, 8).map(x => `<tr><td>${x.score}%</td><td><b style="font-size:13px">${x.p.amount} ${esc(x.p.currency)}</b></td><td class="mi">${x.missing.length ? "нет: " + x.missing.map(esc).join("; ") : "все свойства есть"}</td></tr>`).join("") + `</table>`;
         }
       }
       $("p2th-res").innerHTML = summary + `<br><a href="${url}" style="color:#c9a45a">Открыть лоты на сайте</a>`;
-      setSt(s.total ? "Готово. Если лотов слишком мало, сними галочки с редких свойств или уменьши %." : "Ничего не нашлось: сними часть галочек или уменьши %.");
+      setSt(s.total ? (sim ? "Готово. Похожесть 100% значит те же свойства с теми же значениями." : "Готово. Если лотов слишком мало, сними галочки с редких свойств или уменьши %.") : "Ничего не нашлось: уменьши число совпадающих свойств или %.");
     } catch (e) { setSt("Не получилось: " + e.message, true); }
     finally { $("p2th-go").disabled = false; }
   };
