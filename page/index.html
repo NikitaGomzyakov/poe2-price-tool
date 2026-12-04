@@ -52,6 +52,11 @@ button:disabled{opacity:.5;cursor:default}
 .tip .kv{color:var(--mute)}.tip .kv b{color:var(--ink);font-weight:500}
 .tip .mod{color:var(--mod);line-height:1.45}
 .tip .imp{color:#b9b9ff}
+.tier{display:inline-block;font:700 12px/1 "Alegreya Sans",sans-serif;padding:3px 5px;border-radius:3px;margin-left:6px;vertical-align:2px;border:1px solid #3a2f22;color:var(--mute);white-space:nowrap}
+.tier.t1{color:#0c0a08;background:var(--good);border-color:var(--good)}.tier.t2{color:var(--good);border-color:var(--good)}.tier.t3{color:var(--gold);border-color:var(--gold2)}
+.tip .aff{font-size:14px;color:var(--mute)}.tip .aff b{color:var(--ink);font-weight:500}
+tr.mdx td{font-size:13px;color:var(--mute);padding-top:0}tr.mdh td{color:var(--mute);text-decoration:line-through}
+td.ch{white-space:nowrap}button.sm{min-height:32px;font-size:13px;padding:0 8px}
 .tip .cor{color:var(--bad);font-weight:700}
 .tip .empty{color:var(--mute);padding:28px 14px}
 /* price tag */
@@ -120,7 +125,7 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   <h1>Оценщик предметов PoE2</h1>
   <p class="lede">Брось скриншот предмета или вставь текст из игры (наведи на предмет и нажми Ctrl+C), поправь тип и свойства, и получи примерную цену в exalted или divine. Уники сразу показывают цену с poe.ninja. На других вкладках: цены ресурсов, стоимость крафта, выгода сборки фрагментов и лучшая комбинация рун Алдура.</p>
 
-  <div class="tabs" role="tablist"><button role="tab" id="tabItem" aria-selected="true">Предмет</button><button role="tab" id="tabRes" aria-selected="false">Ресурсы</button><button role="tab" id="tabCraft" aria-selected="false">Крафт</button><button role="tab" id="tabMech" aria-selected="false">Механики</button><button role="tab" id="tabAldur" aria-selected="false">Руны Алдура</button></div>
+  <div class="tabs" role="tablist"><button role="tab" id="tabItem" aria-selected="true">Предмет</button><button role="tab" id="tabRes" aria-selected="false">Ресурсы</button><button role="tab" id="tabCraft" aria-selected="false">Крафт</button><button role="tab" id="tabMech" aria-selected="false">Механики</button><button role="tab" id="tabAldur" aria-selected="false">Руны Алдура</button><button role="tab" id="tabMods" aria-selected="false">Моды</button></div>
   <div class="mkt"><label for="league">Лига</label><select id="league"><option>Forbidden Rites</option><option>Standard</option></select><label for="rate">1 divine =</label><input id="rate" inputmode="decimal" value="396"><span>exalted</span><span class="note" id="upd">загружаю цены poe.ninja...</span><button id="btnRefresh" hidden>Обновить цены</button><span class="note" id="refSt"></span></div>
 
   <div class="grid" id="viewRes" hidden>
@@ -190,6 +195,25 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
         <h2>Итог</h2>
         <div id="msum" class="note">Цены грузятся...</div>
       </div>
+    </div>
+  </div>
+
+  <div class="grid" id="viewMods" hidden>
+    <div class="left">
+      <div class="panel">
+        <h2>Какие свойства может получить вещь</h2>
+        <div class="row">
+          <div><label for="mdBase">Базовый предмет</label><input id="mdBase" list="mdBases" placeholder="Например: Lizardscale Boots"><datalist id="mdBases"></datalist></div>
+          <div><label for="mdIlvl">Уровень предмета</label><input id="mdIlvl" inputmode="numeric" value="82"></div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="mdHave" checked style="width:auto;min-height:0"> Учесть свойства, которые уже есть на предмете (вкладка «Предмет»)</label>
+        <div class="btns"><button id="mdFromItem">Взять из вкладки «Предмет»</button></div>
+        <p class="note" id="mdInfo">Данные: poe2db.tw. Шанс считается так: если сфера добавила префикс (или суффикс), с какой вероятностью это будет именно это свойство. Exalted Orb выбирает префикс или суффикс примерно 50 на 50, если свободны оба.</p>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel"><h2>Префиксы</h2><div class="scroll" id="mdP"></div></div>
+      <div class="panel"><h2>Суффиксы</h2><div class="scroll" id="mdS"></div></div>
     </div>
   </div>
 
@@ -408,7 +432,7 @@ function renderTip() {
   t.innerHTML = `<header>${showName && item.name ? `<div class="nm">${esc(item.name)}</div>` : ""}<div class="${showName && item.name ? "bt" : "nm"}">${esc(item.base || item.name)}</div><div class="cls">${esc(item.catName)}</div></header>`
     + ((item.ilvl || item.quality) ? `<section class="kv">${item.quality ? `Качество: <b>+${esc(item.quality)}%</b>` : ""}${item.ilvl && item.quality ? " &nbsp; " : ""}${item.ilvl ? `Уровень предмета: <b>${esc(item.ilvl)}</b>` : ""}</section>` : "")
     + (item.implicit.length ? `<section>${item.implicit.map(m => `<div class="mod imp">${esc(m)}</div>`).join("")}</section>` : "")
-    + (item.mods.length ? `<section>${item.mods.map(m => `<div class="mod">${esc(m)}</div>`).join("")}</section>` : "")
+    + (item.mods.length ? `<section>${item.mods.map(m => `<div class="mod">${esc(m)}${tierBadge(m)}</div>`).join("")}${affixSummary()}</section>` : "")
     + (item.corrupted ? `<section class="cor">Осквернён</section>` : "");
 }
 
@@ -562,7 +586,7 @@ $("btnLive").onclick = () => {
   if (!item.base && !item.mods.length) { setSt("stLive", "Сначала распознай скриншот или вставь текст предмета.", true); return; }
   liveId = Date.now();
   $("btnLive").disabled = true; $("lvRes").innerHTML = ""; setSt("stLive", "Отправляю скрипту...");
-  window.postMessage({ p2live: "req", id: liveId, text: gameText(item), league: $("league").value.trim() || "Standard" }, "*");
+  window.postMessage({ p2live: "req", id: liveId, text: gameText(item), league: $("league").value.trim() || "Standard", mins: tierMins() }, "*");
   setTimeout(() => { if ($("btnLive").disabled && $("stLive").textContent === "Отправляю скрипту...") { $("btnLive").disabled = false; setSt("stLive", "Скрипт не ответил. Обнови страницу или скрипт.", true); } }, 8000);
 };
 
@@ -867,7 +891,121 @@ $("rbtnVision").onclick = async () => {
   finally { $("rbtnVision").disabled = false; }
 };
 
-const TABS = {item: "viewItem", res: "viewRes", craft: "viewCraft", mech: "viewMech", aldur: "viewAldur"};
+
+// ---------- modifier tiers from poe2db.tw (mods.json next to the page) ----------
+// mods.json: {classes:{Boots_dex:[[gen P|S, tier, tiers, level, weight, name, lines[], ranges[][][a,b], group ""|"d", family]...]}, bases:{"Lizardscale Boots":"Boots_dex"}}
+var MODS = null;
+const modKey = t => t.replace(/\s*\((T\d+[^)]*|неявный|руна|crafted|desecrated|fractured)\)\s*$/i, "").replace(/[+-]?\d+(?:\.\d+)?/g, "#").replace(/[+-]#/g, "#").replace(/\s+/g, " ").trim().toLowerCase();
+const modVals = t => (t.replace(/\s*\([^)]*\)\s*$/, "").match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+function classOf(base) {
+  if (!MODS || !base) return null;
+  if (MODS.bases[base]) return MODS.bases[base];
+  let best = null;  // magic items: "Lizardscale Boots of the Fox"
+  for (const b in MODS.bases) if (base.includes(b) && (!best || b.length > best.length)) best = b;
+  return best ? MODS.bases[best] : null;
+}
+function tierOf(text, cls) {
+  cls = cls || classOf(item.base);
+  if (!cls || /\(T\d/.test(text) && false) return null;
+  const rows = MODS.classes[cls] || [], key = modKey(text), vals = modVals(text);
+  let best = null, bestD = Infinity;
+  for (const r of rows) {
+    const li = r[6].findIndex(l => modKey(l) === key);
+    if (li < 0) continue;
+    const rg = r[7][li] || [];
+    let d = 0;
+    vals.forEach((v, i) => { const [a, b] = rg[i] || [v, v]; const lo = Math.min(a, b), hi = Math.max(a, b); d += v < lo ? lo - v : v > hi ? v - hi : 0; });
+    d += (r[6].length > 1 ? 0.001 : 0) + (r[8] ? 0.002 : 0);   // prefer plain, non-desecrated mods on ties
+    if (d < bestD) { bestD = d; best = { r, li, fits: d < 0.5 }; }
+  }
+  if (!best) return null;
+  const [g, T, N, lvl, w, name, lines, ranges, grp] = best.r;
+  const rg = ranges[best.li] || [];
+  const pcts = vals.map((v, i) => { const [a, b] = rg[i] || [v, v]; return a === b ? 1 : Math.max(0, Math.min(1, (v - a) / (b - a))); });
+  return { g, T, N, lvl, name, grp, hybrid: lines.length > 1, rg, fits: best.fits, roll: pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length * 100) : 100 };
+}
+function tierBadge(text) {
+  if (!MODS) return "";
+  const t = tierOf(text);
+  if (!t || !t.fits) return "";
+  const cls = t.T === 1 ? "t1" : t.T === 2 ? "t2" : t.T <= 4 ? "t3" : "";
+  const kind = t.grp === "d" ? "оскв." : t.g === "P" ? "П" : "С";
+  const rng = t.rg.map(([a, b]) => a === b ? a : `${a}–${b}`).join(", ");
+  return `<span class="tier ${cls}" title="${esc(`${t.name}: тир ${t.T} из ${t.N}, ${t.g === "P" ? "префикс" : "суффикс"}${t.hybrid ? " (гибрид)" : ""}, диапазон ${rng}, с уровня предмета ${t.lvl}. Ролл ${t.roll}% внутри тира.`)}">T${t.T}/${t.N} ${kind}</span>`;
+}
+function affixSummary() {
+  if (!MODS || !classOf(item.base) || !(item.rarity === "rare" || item.rarity === "magic")) return "";
+  let p = 0, sfx = 0;
+  for (const m of item.mods) { const t = tierOf(m); if (t && t.fits) t.g === "P" ? p++ : sfx++; }
+  const max = item.rarity === "rare" ? 3 : 1;
+  const free = [max - p > 0 ? `${max - p} префикс` : "", max - sfx > 0 ? `${max - sfx} суффикс` : ""].filter(Boolean).join(" и ");
+  return `<div class="aff" style="margin-top:6px">Префиксы <b>${p}/${max}</b> · суффиксы <b>${sfx}/${max}</b>${free ? ` · свободно: ${free}` : " · всё занято"}</div>`;
+}
+// lower bound of each mod's tier: live search then finds "same tier or better"
+function tierMins() {
+  if (!MODS) return null;
+  const out = {};
+  for (const m of item.mods) {
+    const t = tierOf(m);
+    if (!t || !t.fits || !t.rg.length) continue;
+    const mins = t.rg.map(([a, b]) => Math.min(a, b));
+    out[m.replace(/\s*\(T\d+[^)]*\)\s*$/, "")] = Math.floor(mins.reduce((a, b) => a + b, 0) / mins.length * 10) / 10;
+  }
+  return out;
+}
+
+// "Моды" tab: what the base can roll at this item level, with chances by weight
+function renderModsTab() {
+  if (!MODS) return;
+  const cls = classOf($("mdBase").value.trim()), ilvl = +$("mdIlvl").value || 100;
+  if (!cls) { $("mdP").innerHTML = $("mdS").innerHTML = `<p class="note">${$("mdBase").value.trim() ? "Такой базы нет в данных poe2db. Выбери из подсказок." : "Выбери базовый предмет."}</p>`; return; }
+  const have = new Set();
+  if ($("mdHave").checked && classOf(item.base) === cls) for (const m of item.mods) { const t = tierOf(m, cls); if (t && t.fits) { const r = MODS.classes[cls].find(r => r[5] === t.name && r[1] === t.T); if (r) for (const f of r[9].split(",")) have.add(f); } }
+  for (const g of ["P", "S"]) {
+    const groups = new Map();
+    for (const r of MODS.classes[cls]) {
+      if (r[0] !== g || r[8] || !r[4]) continue;
+      const k = r[9] + "|" + r[6].join("/");
+      if (!groups.has(k)) groups.set(k, { fam: r[9], text: r[6].join(" / "), rows: [] });
+      groups.get(k).rows.push(r);
+    }
+    let total = 0;
+    const list = [...groups.values()].map(x => {
+      x.avail = x.rows.filter(r => r[3] <= ilvl).sort((a, b) => a[1] - b[1]);
+      x.blocked = x.fam.split(",").some(f => have.has(f));
+      x.w = x.blocked ? 0 : x.avail.reduce((a, r) => a + r[4], 0);
+      x.wTop = x.blocked ? 0 : x.avail.slice(0, 2).reduce((a, r) => a + r[4], 0);
+      total += x.w; return x;
+    }).filter(x => x.avail.length);
+    list.sort((a, b) => b.w - a.w || a.text.localeCompare(b.text));
+    const pc = w => total ? (w / total * 100 < 1 ? (w / total * 100).toFixed(1) : Math.round(w / total * 100)) + "%" : "—";
+    const rng = r => r[7].map(l => l.map(([a, b]) => a === b ? a : `${a}–${b}`).join("/")).join("; ");
+    $("md" + g).innerHTML = `<table><thead><tr><th>Свойство</th><th>Лучший тир</th><th>Шанс</th><th>Топ-2 тира</th><th></th></tr></thead><tbody>` + list.map((x, i) => {
+      const t1 = x.avail[0];
+      return `<tr class="${x.blocked ? "mdh" : ""}" data-i="${g}${i}"><td>${esc(x.text)}${x.blocked ? " <span class=\"note\">(уже есть)</span>" : ""}</td><td>T${t1[1]}: ${esc(rng(t1))}</td><td class="ch">${x.blocked ? "—" : pc(x.w)}</td><td class="ch">${x.blocked ? "—" : pc(x.wTop)}</td><td>${x.blocked ? "" : `<button class="sm" data-ch="${total ? (x.wTop / total * 100).toFixed(2) : 0}" title="Перенести шанс топ-2 тиров в калькулятор крафта">в крафт</button>`}</td></tr>`
+        + `<tr class="mdx"><td colspan="5">${x.avail.map(r => `T${r[1]} ${esc(r[5])} ${esc(rng(r))} (ур. ${r[3]})`).join(" · ")}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+  }
+  $("mdInfo").textContent = `Класс: ${cls.replace(/_/g, " ")}. Данные poe2db.tw от ${MODS.updated}. Шанс: если сфера добавила префикс (или суффикс), с какой вероятностью это будет это свойство. Exalted Orb выбирает префикс или суффикс примерно 50 на 50, если свободны оба.`;
+}
+for (const id of ["mdBase", "mdIlvl", "mdHave"]) $(id).addEventListener("input", renderModsTab);
+$("mdHave").addEventListener("change", renderModsTab);
+$("mdFromItem").onclick = () => { readForm(); $("mdBase").value = item.base; if (item.ilvl) $("mdIlvl").value = item.ilvl; renderModsTab(); };
+for (const g of ["P", "S"]) $("md" + g).addEventListener("click", e => {
+  const b = e.target.closest("button[data-ch]");
+  if (!b) return;
+  $("cchance").value = b.dataset.ch; $("cchance").dispatchEvent(new Event("input", { bubbles: true }));
+  showTab("craft");
+});
+fetch("mods.json").then(r => r.json()).then(d => {
+  MODS = d;
+  $("mdBases").innerHTML = Object.keys(d.bases).sort().map(b => `<option value="${esc(b)}">`).join("");
+  readForm();
+  if (!$("mdBase").value) { $("mdBase").value = item.base || ""; if (item.ilvl) $("mdIlvl").value = item.ilvl; }
+  renderModsTab();
+}).catch(() => {});
+
+const TABS = {item: "viewItem", res: "viewRes", craft: "viewCraft", mech: "viewMech", aldur: "viewAldur", mods: "viewMods"};
 function showTab(t) {
   if (!TABS[t]) t = "item";
   for (const k in TABS) { $(TABS[k]).hidden = k !== t; $("tab" + k[0].toUpperCase() + k.slice(1)).setAttribute("aria-selected", k === t); }

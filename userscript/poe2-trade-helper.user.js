@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.4.1
+// @version      0.5.0
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -202,7 +202,8 @@
   async function runSearch({ item, on, league, sim, pct, n0, onStatus }) {
     const filters = on.map(m => {
       const f = { id: m.match.id, disabled: false };
-      if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
+      if (m.min != null) f.value = { min: m.min };   // lower bound of the mod's tier (sent by the pricer page)
+      else if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
       return f;
     });
     const build = (n, ilvl) => {
@@ -373,6 +374,7 @@
         const item = parseItem(String(d.text || ""));
         const all = item.mods.map(m => ({ ...m, match: matchMod(idx, m, !isAccessory(item.base)) }));
         const on = all.filter(m => m.match);
+        if (d.mins) for (const m of on) if (d.mins[m.text] != null) m.min = d.mins[m.text];
         const n0 = on.length <= 2 ? Math.max(1, on.length) : on.length - 1;
         reply({ status: "Ищу на трейде..." });
         const res = await runSearch({ item, on, league: d.league || "Standard", sim: true, pct: 0.8, n0, onStatus: t => reply({ status: t }) });
