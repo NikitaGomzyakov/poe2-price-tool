@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.5.0
+// @version      0.5.1
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -80,7 +80,7 @@
     if (ON_TRADE) return fetch(path, opts);
     return new Promise((res, rej) => GM_xmlhttpRequest({
       method: opts.method || "GET", url: "https://www.pathofexile.com" + path, headers: opts.headers, data: opts.body, timeout: 20000,
-      onload: r => res({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.responseText) }),
+      onload: r => res({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.responseText), text: async () => r.responseText }),
       onerror: () => rej(new Error("нет связи с трейд-сайтом")), ontimeout: () => rej(new Error("трейд-сайт не ответил"))
     }));
   }
@@ -200,16 +200,18 @@
   // ---------- search shared by the trade panel and the pricer page ----------
   // on = mods to use (each {text, match:{id,val}}); returns listings ranked by similarity, prices converted to exalted
   async function runSearch({ item, on, league, sim, pct, n0, onStatus }) {
-    const filters = on.map(m => {
+    let safeMode = false;   // after a 400: no tier minimums, no base type (the trade site rejected something in them)
+    const mkFilters = () => on.map(m => {
       const f = { id: m.match.id, disabled: false };
-      if (m.min != null) f.value = { min: m.min };   // lower bound of the mod's tier (sent by the pricer page)
+      if (m.min != null && isFinite(m.min) && !safeMode) f.value = { min: m.min };   // lower bound of the mod's tier (sent by the pricer page)
       else if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
       return f;
     });
     const build = (n, ilvl) => {
+      const filters = mkFilters();
       const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
       const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
-      if (item.base) q.query.type = item.base;
+      if (item.base && !safeMode) q.query.type = item.base;
       if (item.rarity === "unique" && item.name) q.query.name = item.name;
       q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
       if (ilvl && item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
@@ -227,7 +229,16 @@
       const r = await api(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(build(n, lv)) });
       if (r.status === 429) { if (s) break; throw new Error("трейд-сайт просит подождать (лимит запросов), попробуй через минуту"); }
       if (r.status === 401 || r.status === 403) { if (s) break; throw new Error("трейд-сайт не пускает (" + r.status + "): зайди на pathofexile.com в этом браузере и войди в аккаунт"); }
-      if (!r.ok) { if (s) break; throw new Error("поиск: ошибка " + r.status); }
+      if (r.status === 400 && !safeMode) {
+        let msg = ""; try { const j = await r.json(); msg = (j.error && j.error.message) || ""; } catch {}
+        console.warn("[p2th] search 400:", msg, JSON.stringify(build(n, lv)));
+        safeMode = true; onStatus && onStatus("Трейд не принял запрос" + (msg ? ` (${msg})` : "") + ", пробую проще...");
+        const r2 = await api(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(build(n, lv)) });
+        if (r2.ok) { s = await r2.json(); relaxed = (note ? note + ", " : "") + "без тиров и базы"; if (s.total >= 3) break; continue; }
+        let m2 = ""; try { const j = await r2.json(); m2 = (j.error && j.error.message) || ""; } catch {}
+        throw new Error("поиск: ошибка " + r2.status + (m2 || msg ? ` (${m2 || msg})` : ""));
+      }
+      if (!r.ok) { if (s) break; let msg = ""; try { const j = await r.json(); msg = (j.error && j.error.message) || ""; } catch {} throw new Error("поиск: ошибка " + r.status + (msg ? ` (${msg})` : "")); }
       s = await r.json(); relaxed = note;
       if (s.total >= 3) break;
       onStatus && onStatus("Мало лотов, ослабляю фильтр...");
