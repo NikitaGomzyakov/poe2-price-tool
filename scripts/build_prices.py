@@ -30,6 +30,8 @@ out={"icons":{},"updated":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"lea
 # usage: python3 build.py [previous prices.json]  -- leagues with no data yet (e.g. right before a launch) keep the previous snapshot
 args=[a for a in sys.argv[1:] if not a.endswith(".json")]
 prevf=[a for a in sys.argv[1:] if a.endswith(".json")]
+LAST="/mnt/project-files/poe2/prices_last.json"   # fallback "previous" snapshot, kept by every run
+if not prevf and os.path.exists(LAST): prevf=[LAST]
 LEAGUES=args or current_leagues()
 prev={}
 if prevf:
@@ -84,4 +86,7 @@ for L in list(LEAGUES)+[l for l in prev.get("leagues",{}) if l not in LEAGUES]:
     out["leagues"][L]={"rate":rate,"cats":cats,"u":uq}
 out["leagues"]=dict(sorted(out["leagues"].items(),key=lambda kv:(kv[0] in ("Standard","Hardcore"),)))  # challenge league first
 json.dump(out,open("prices.json","w"),ensure_ascii=False,separators=(",",":"))
+if out["leagues"]:
+    try: json.dump(out,open(LAST,"w"),ensure_ascii=False,separators=(",",":"))
+    except Exception: pass
 print(os.path.getsize("prices.json"), {L:(v["rate"],sum(len(c["items"]) for c in v["cats"])) for L,v in out["leagues"].items()})
