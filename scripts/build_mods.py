@@ -1,5 +1,6 @@
 """Collect PoE2 item modifier tiers from poe2db.tw into mods.json (for the pricer page).
-Usage: python3 build_mods.py [out.json]   (downloads ~30 MB, takes ~2 min)"""
+Usage: python3 build_mods.py [out.json] [cache_dir] [previous mods.json]   (downloads ~40 MB, takes ~2 min)
+Item classes are discovered from poe2db's Modifiers page; a class that fails to load keeps its data from the previous mods.json."""
 import json, re, sys, time, html, urllib.request
 CLASSES = ["Claws","Daggers","Wands","One_Hand_Swords","One_Hand_Axes","One_Hand_Maces","Sceptres","Spears","Flails","Bows","Staves",
  "Two_Hand_Swords","Two_Hand_Axes","Two_Hand_Maces","Quarterstaves","Crossbows","Traps","Talismans","Amulets","Rings","Belts",
@@ -56,19 +57,42 @@ def parse(page):
         for i, m in enumerate(lst): m["T"] = i + 1; m["N"] = len(lst)
     return bases, mods
 
+def discover():
+    try:
+        page = get("Modifiers")
+        found = list(dict.fromkeys(re.findall(r'href="(?:/us/)?([A-Za-z_]+)#ModifiersCalc"', page)))
+        return found + [c for c in CLASSES if c not in found]
+    except Exception as e:
+        print("Modifiers page failed, using built-in list:", e); return CLASSES
+
 def main():
     out_path = sys.argv[1] if len(sys.argv) > 1 else "mods.json"
-    cache = sys.argv[2] if len(sys.argv) > 2 else None
+    cache = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "-" else None
+    prev = {}
+    if len(sys.argv) > 3:
+        try: prev = json.load(open(sys.argv[3], encoding="utf-8"))
+        except Exception as e: print("no previous file:", e)
     out = {"updated": time.strftime("%Y-%m-%d"), "classes": {}, "bases": {}}
-    for c in CLASSES:
-        try: page = get(c, cache)
-        except Exception as e: print("skip", c, e); continue
+    kept = []
+    for c in discover():
+        try:
+            page = get(c, cache)
+            if "new ModsView(" not in page: raise ValueError("no mod table")
+        except Exception as e:
+            if c in prev.get("classes", {}):
+                out["classes"][c] = prev["classes"][c]
+                for b, bc in prev.get("bases", {}).items():
+                    if bc == c: out["bases"].setdefault(b, c)
+                kept.append(c)
+            else: print("skip", c, e)
+            continue
         bases, mods = parse(page)
         # compact rows: [gen, tier, tiers, level, weight, name, lines, ranges, group, family]
         out["classes"][c] = [[m["g"], m["T"], m["N"], m["l"], m["w"], m["n"], m["t"], m["r"], m["k"], m["f"]] for m in mods]
-        for b in bases: out["bases"].setdefault(b, c)
+        for b in bases:
+            if not b.startswith("["): out["bases"].setdefault(b, c)
         if not cache: time.sleep(1)
     json.dump(out, open(out_path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("classes", len(out["classes"]), "bases", len(out["bases"]))
+    print("classes", len(out["classes"]), "bases", len(out["bases"]), "kept from previous:", ", ".join(kept) or "none")
 
 if __name__ == "__main__": main()

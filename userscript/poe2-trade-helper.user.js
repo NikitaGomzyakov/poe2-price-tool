@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.5.1
+// @version      0.5.2
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -138,11 +138,13 @@
       onload: r => { try { res(JSON.parse(r.responseText)); } catch { res(null); } }, onerror: () => res(null), ontimeout: () => res(null)
     }));
     if (!d || !d.lines || !d.core) return null;
-    const ex = d.core.rates && d.core.rates.exalted;  // exalted per 1 divine
+    const ex = d.core.rates && d.core.rates.exalted;  // exalted per 1 unit of poe.ninja's primary currency (divine before 1.0, chaos since)
     if (!ex) return null;
     const data = {};
     for (const l of d.lines) if (l.id && l.primaryValue) data[l.id] = l.primaryValue * ex;
-    data.divine = ex; data.exalted = 1;
+    if (!data.divine) data.divine = d.core.primary === "divine" || !d.core.primary ? ex : (d.core.rates.divine ? ex / d.core.rates.divine : null);
+    if (d.core.primary && !data[d.core.primary]) data[d.core.primary] = ex;
+    data.exalted = 1;
     try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch {}
     return data;
   }

@@ -24,21 +24,35 @@ def icon(path):
     if not os.path.exists(fn):
         im=Image.open(io.BytesIO(get("https://web.poecdn.com"+path))).convert("RGBA"); im.thumbnail((36,36))
         im.save(fn,"WEBP",quality=80)
-    k=str(len(icons)); icons[path]=k; out["icons"][k]="data:image/webp;base64,"+base64.b64encode(open(fn,"rb").read()).decode()
+    k=str(len(out["icons"])); icons[path]=k; out["icons"][k]="data:image/webp;base64,"+base64.b64encode(open(fn,"rb").read()).decode()
     return k
 out={"icons":{},"updated":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"leagues":{}}
-LEAGUES=sys.argv[1:] or current_leagues()
-for L in LEAGUES:
-    cats=[];rate=None
+# usage: python3 build.py [previous prices.json]  -- leagues with no data yet (e.g. right before a launch) keep the previous snapshot
+args=[a for a in sys.argv[1:] if not a.endswith(".json")]
+prevf=[a for a in sys.argv[1:] if a.endswith(".json")]
+LEAGUES=args or current_leagues()
+prev={}
+if prevf:
+    try: prev=json.load(open(prevf[0],encoding="utf-8"))
+    except Exception as e: print("no previous prices:",e)
+def to_div(core):
+    # poe.ninja reports values in its "primary" currency (divine before 1.0, chaos since); convert everything to divine
+    r=core.get("rates") or {}; p=core.get("primary","divine")
+    if p=="divine": return 1.0, r.get("exalted")
+    dv=r.get("divine")  # divine per 1 primary
+    if not dv: return None, None
+    return dv, (r.get("exalted")/dv if r.get("exalted") else None)
+for L in list(LEAGUES)+[l for l in prev.get("leagues",{}) if l not in LEAGUES]:
+    cats=[];rate=None;mult=1.0
     for t,title in TYPES:
         d=json.loads(get("https://poe.ninja/poe2/api/economy/exchange/current/overview?"+urllib.parse.urlencode({"league":L,"type":t})))
-        if t=="Currency": rate=d["core"]["rates"].get("exalted")
+        if t=="Currency": mult,rate=to_div(d["core"])
         info={i["id"]:i for i in d["items"]}
         items=[]
         for l in d["lines"]:
             i=info.get(l["id"]); 
-            if not i or not l.get("primaryValue"): continue
-            items.append({"n":i["name"],"i":icon(i["image"]) if i.get("image") else "","d":round(l["primaryValue"],6),"v":round(l.get("volumePrimaryValue") or 0,2),"c":(l.get("sparkline") or {}).get("totalChange")})
+            if not i or not l.get("primaryValue") or not mult: continue
+            items.append({"n":i["name"],"i":icon(i["image"]) if i.get("image") else "","d":round(l["primaryValue"]*mult,6),"v":round((l.get("volumePrimaryValue") or 0)*mult,2),"c":(l.get("sparkline") or {}).get("totalChange")})
         items.sort(key=lambda x:-x["d"])
         cats.append({"t":title,"items":items})
     uq=[]
@@ -46,11 +60,28 @@ for L in LEAGUES:
         d=json.loads(get("https://poe.ninja/poe2/api/economy/stash/current/item/overview?"+urllib.parse.urlencode({"league":L,"type":t})))
         for x in d["lines"]:
             if not x.get("primaryValue"): continue
-            uq.append({"n":x["name"],"b":x.get("baseType",""),"t":title,"d":round(x["primaryValue"],6),"lc":x.get("listingCount",0),"x":1 if x.get("corrupted") else 0,"c":(x.get("sparkLine") or {}).get("totalChange"),"i":icon(x["icon"]) if x.get("icon") else ""})
+            uq.append({"n":x["name"],"b":x.get("baseType",""),"t":title,"d":round(x["primaryValue"]*(mult or 1),6),"lc":x.get("listingCount",0),"x":1 if x.get("corrupted") else 0,"c":(x.get("sparkLine") or {}).get("totalChange"),"i":icon(x["icon"]) if x.get("icon") else ""})
     uq.sort(key=lambda x:-x["d"])
     dup={}
     for u in uq: dup[u["n"]]=dup.get(u["n"],0)+1
     cats.append({"t":"Уники","items":[{"n":u["n"]+(" ("+u["b"]+(", осквернён" if u["x"] else "")+")" if dup[u["n"]]>1 else ""),"i":u["i"],"d":u["d"],"v":0,"c":u["c"],"lc":u["lc"]} for u in uq]})
+    if not rate or not any(c["items"] for c in cats):
+        if L in prev.get("leagues",{}):
+            pl=prev["leagues"][L]
+            remap={}
+            def re_i(x):
+                o=x.get("i")
+                if not o or o not in prev.get("icons",{}): return
+                if o not in remap:
+                    remap[o]=str(len(out["icons"])); out["icons"][remap[o]]=prev["icons"][o]
+                x["i"]=remap[o]
+            for c in pl["cats"]:
+                for it in c["items"]: re_i(it)
+            for u in pl.get("u",[]): re_i(u)
+            out["leagues"][L]=pl; print("no live data for",L,"- kept previous snapshot")
+        else: print("no data yet for",L,"- skipped")
+        continue
     out["leagues"][L]={"rate":rate,"cats":cats,"u":uq}
+out["leagues"]=dict(sorted(out["leagues"].items(),key=lambda kv:(kv[0] in ("Standard","Hardcore"),)))  # challenge league first
 json.dump(out,open("prices.json","w"),ensure_ascii=False,separators=(",",":"))
 print(os.path.getsize("prices.json"), {L:(v["rate"],sum(len(c["items"]) for c in v["cats"])) for L,v in out["leagues"].items()})
