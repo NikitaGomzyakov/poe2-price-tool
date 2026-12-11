@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Оценщик предметов PoE2</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -119,13 +120,25 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .total .v{font:700 clamp(32px,5vw,48px)/1 "Alegreya SC",serif;color:var(--gold);white-space:nowrap}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
 @media(prefers-reduced-motion:no-preference){.tag.fresh{animation:pop .5s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.3}to{transform:none;opacity:1}}}
+.cmpslots{display:grid;gap:16px;align-content:start}.cmpslots .panel+.panel{margin-top:0}
+.cmpgrid .right{order:0}
+.cmptip{margin-top:12px;font-size:15px}
+.cmpw{display:grid;gap:4px;margin-top:12px}
+.cmpw .wr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;font-size:15px}
+.seg{display:flex}.seg button{min-height:32px;font-size:13px;font-weight:500;padding:0 8px;border-radius:0;border-color:var(--edge);color:var(--mute)}
+.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0}.seg button+button{border-left:0}
+.seg button[aria-pressed=true]{background:#2a2014;color:var(--gold);border-color:var(--gold2)}
+.cmpverdict .big,#cmpAi .big{font:700 28px/1.2 "Alegreya SC",serif;color:var(--gold)}
+.cmpverdict .big.up,#cmpAi .big.up{color:var(--good)}.cmpverdict .big.dn,#cmpAi .big.dn{color:var(--bad)}
+.cmpverdict p{margin:8px 0 0}
+table.cmpt{margin-top:14px;font-size:14px}
 </style>
 
 <div class="band">
   <h1>Оценщик предметов PoE2</h1>
   <p class="lede">Брось скриншот предмета или вставь текст из игры (наведи на предмет и нажми Ctrl+C), поправь тип и свойства, и получи примерную цену в exalted или divine. Уники сразу показывают цену с poe.ninja. На других вкладках: цены ресурсов, стоимость крафта, выгода сборки фрагментов и лучшая комбинация рун Алдура.</p>
 
-  <div class="tabs" role="tablist"><button role="tab" id="tabItem" aria-selected="true">Предмет</button><button role="tab" id="tabRes" aria-selected="false">Ресурсы</button><button role="tab" id="tabCraft" aria-selected="false">Крафт</button><button role="tab" id="tabMech" aria-selected="false">Механики</button><button role="tab" id="tabAldur" aria-selected="false">Руны Алдура</button><button role="tab" id="tabMods" aria-selected="false">Моды</button></div>
+  <div class="tabs" role="tablist"><button role="tab" id="tabItem" aria-selected="true">Предмет</button><button role="tab" id="tabRes" aria-selected="false">Ресурсы</button><button role="tab" id="tabCraft" aria-selected="false">Крафт</button><button role="tab" id="tabMech" aria-selected="false">Механики</button><button role="tab" id="tabAldur" aria-selected="false">Руны Алдура</button><button role="tab" id="tabMods" aria-selected="false">Моды</button><button role="tab" id="tabCmp" aria-selected="false">Сравнение</button></div>
   <div class="mkt"><label for="league">Лига</label><select id="league"><option>Forbidden Rites</option><option>Standard</option></select><label for="rate">1 divine =</label><input id="rate" inputmode="decimal" value="396"><span>exalted</span><span class="note" id="upd">загружаю цены poe.ninja...</span><button id="btnRefresh" hidden>Обновить цены</button><span class="note" id="refSt"></span></div>
 
   <div class="grid" id="viewRes" hidden>
@@ -238,6 +251,45 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
     </div>
   </div>
 
+  <div class="grid cmpgrid" id="viewCmp" hidden>
+    <div class="cmpslots">
+      <div class="panel" data-slot="A">
+        <h2>Надето сейчас</h2>
+        <div class="drop" id="cmpDropA"><input type="file" id="cmpFileA" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот надетой вещи"><div id="cmpDropTxtA">Скриншот надетой вещи: перетащи, выбери файл или Ctrl+V</div></div>
+        <div class="btns"><button id="cmpVisA" disabled>Распознать</button><button id="cmpFromItemA" title="Взять вещь из вкладки «Предмет»">Из вкладки «Предмет»</button></div>
+        <details id="cmpTxtBoxA"><summary>Или вставить текст предмета (Ctrl+Alt+C)</summary><textarea id="cmpRawA" spellcheck="false"></textarea><div class="btns"><button id="cmpParseA">Разобрать текст</button></div></details>
+        <div class="status" id="cmpStA"></div>
+        <div class="tip cmptip" id="cmpTipA"><div class="empty">Здесь появится надетая вещь</div></div>
+      </div>
+      <div class="panel" data-slot="B">
+        <h2>Новая вещь</h2>
+        <div class="drop" id="cmpDropB"><input type="file" id="cmpFileB" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот новой вещи"><div id="cmpDropTxtB">Скриншот того, что выпало: перетащи, выбери файл или Ctrl+V</div></div>
+        <div class="btns"><button id="cmpVisB" disabled>Распознать</button><button id="cmpFromItemB" title="Взять вещь из вкладки «Предмет»">Из вкладки «Предмет»</button></div>
+        <details id="cmpTxtBoxB"><summary>Или вставить текст предмета (Ctrl+Alt+C)</summary><textarea id="cmpRawB" spellcheck="false"></textarea><div class="btns"><button id="cmpParseB">Разобрать текст</button></div></details>
+        <div class="status" id="cmpStB"></div>
+        <div class="tip cmptip" id="cmpTipB"><div class="empty">Здесь появится новая вещь</div></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel">
+        <div id="cmpVerdict" class="cmpverdict"><p class="note">Загрузи обе вещи, и здесь появится, какая лучше и почему.</p></div>
+        <div class="btns"><button class="primary" id="cmpAsk" disabled>Подробный разбор от Claude</button><button id="cmpStop" hidden>Стоп</button><button id="cmpWear" title="Новая вещь становится надетой и запоминается для этого слота">Надеть новую</button><button id="cmpSwap">Поменять местами</button></div>
+        <div class="status" id="cmpSt"></div>
+        <div id="cmpAi"></div>
+        <div class="scroll"><table class="cmpt" id="cmpTable"></table></div>
+        <div id="cmpTiers"></div>
+      </div>
+      <div class="panel">
+        <h2>Что важно для билда</h2>
+        <div class="chips" id="cmpPresets"></div>
+        <div id="cmpW" class="cmpw"></div>
+        <label for="cmpBuild">Билд своими словами (для разбора Claude, не обязательно)</label>
+        <input id="cmpBuild" placeholder="Например: Witch, миньоны, резисты пока не в капе">
+        <p class="note">Ставь «главное» тому, что качаешь, и «не нужно» тому, что билду не даёт ничего. Выбор запоминается.</p>
+      </div>
+    </div>
+  </div>
+
   <div class="grid" id="viewItem">
     <div class="left">
       <div class="panel">
@@ -313,6 +365,7 @@ const CATS = [
   ["", "Не важно"],
   ["weapon.spear","Копьё"],["weapon.bow","Лук"],["weapon.crossbow","Арбалет"],["weapon.quarterstaff","Боевой посох"],
   ["weapon.onemace","Одноручная булава"],["weapon.twomace","Двуручная булава"],["weapon.sceptre","Скипетр"],["weapon.wand","Жезл"],["weapon.staff","Посох"],
+  ["weapon.dagger","Кинжал"],["weapon.trap","Ловушка"],["weapon.claw","Когти"],["weapon.onesword","Одноручный меч"],["weapon.twosword","Двуручный меч"],["weapon.oneaxe","Одноручный топор"],["weapon.twoaxe","Двуручный топор"],["weapon.flail","Цеп"],["weapon.talisman","Талисман (оружие)"],
   ["armour.helmet","Шлем"],["armour.chest","Нательная броня"],["armour.gloves","Перчатки"],["armour.boots","Обувь"],["armour.shield","Щит"],["armour.buckler","Баклер"],["armour.focus","Фокус"],["armour.quiver","Колчан"],
   ["accessory.ring","Кольцо"],["accessory.amulet","Амулет"],["accessory.belt","Пояс"],
   ["jewel","Самоцвет"],["flask","Флакон"],["map.waystone","Путевой камень"],["gem","Камень умения"]
@@ -323,10 +376,11 @@ $("cat").innerHTML = CATS.map(([v,t]) => `<option value="${v}">${t}</option>`).j
 const CLASS_MAP = [
   [/spear|копь/i,"weapon.spear"],[/crossbow|арбалет/i,"weapon.crossbow"],[/bow|лук/i,"weapon.bow"],[/quarterstav|боев.*посох/i,"weapon.quarterstaff"],
   [/two hand mace|двуруч.*булав/i,"weapon.twomace"],[/mace|булав/i,"weapon.onemace"],[/sceptre|скипетр/i,"weapon.sceptre"],[/wand|жезл/i,"weapon.wand"],[/staff|staves|посох/i,"weapon.staff"],
+  [/dagger|кинжал/i,"weapon.dagger"],[/trap|ловушк/i,"weapon.trap"],[/claw|когт/i,"weapon.claw"],[/two hand sword|двуруч.*меч/i,"weapon.twosword"],[/sword|меч/i,"weapon.onesword"],[/two hand axe|двуруч.*топор/i,"weapon.twoaxe"],[/axe|топор/i,"weapon.oneaxe"],[/flail|цеп/i,"weapon.flail"],[/talisman|талисман/i,"weapon.talisman"],
   [/helmet|шлем/i,"armour.helmet"],[/body armour|нательн|доспех/i,"armour.chest"],[/glove|перчат/i,"armour.gloves"],[/boot|обув|сапог/i,"armour.boots"],
   [/buckler|баклер/i,"armour.buckler"],[/shield|щит/i,"armour.shield"],[/foci|focus|фокус/i,"armour.focus"],[/quiver|колчан/i,"armour.quiver"],
   [/ring|кольц/i,"accessory.ring"],[/amulet|амулет/i,"accessory.amulet"],[/belt|пояс/i,"accessory.belt"],
-  [/jewel|самоцвет/i,"jewel"],[/flask|флакон/i,"flask"],[/waystone|путев/i,"map.waystone"],[/gem|камен.*умен/i,"gem"]
+  [/jewel|самоцвет|^(ruby|emerald|sapphire|diamond)$/i,"jewel"],[/flask|флакон/i,"flask"],[/waystone|путев/i,"map.waystone"],[/gem|камен.*умен/i,"gem"]
 ];
 const RARITY_MAP = [[/unique|уникальн/i,"unique"],[/rare|редк/i,"rare"],[/magic|магич/i,"magic"],[/normal|обычн/i,"normal"]];
 const pick = (map, s) => (map.find(([re]) => re.test(s)) || [null, ""])[1];
@@ -523,6 +577,8 @@ $("btnVision").onclick = async () => {
 {"cls":"класс предмета, например Spears или Кольца","rarity":"normal|magic|rare|unique","name":"имя (у редких и уникальных, иначе пусто)","base":"базовый предмет","ilvl":"уровень предмета числом или пусто","quality":"качество числом без % или пусто","corrupted":false,"implicit":["неявные свойства и руны"],"mods":["явные свойства, каждое строкой как в игре"]}`,
       {images: imageBlob, modelTier: "default"});
     it.cat = pick(CLASS_MAP, (it.cls || "") + " " + (it.base || ""));
+    // bases without the class word in their name (e.g. "Cinquedea"): look the base up in the poe2db data
+    if (typeof classOf === "function" && MODS) { const c = classOf(it.base || ""); if (c) it.cat = pick(CLASS_MAP, c.replace(/_(str|dex|int)(_(str|dex|int))*$/, "").replace(/_/g, " ")) || it.cat; }
     toForm(it);
     setSt("st1", "Готово. Сверь свойства со скриншотом, распознавание иногда путает цифры.");
   } catch (e) { setSt("st1", errMsg(e), true); }
@@ -1005,7 +1061,7 @@ fetch("mods.json").then(r => r.json()).then(d => {
   renderModsTab();
 }).catch(() => {});
 
-const TABS = {item: "viewItem", res: "viewRes", craft: "viewCraft", mech: "viewMech", aldur: "viewAldur", mods: "viewMods"};
+const TABS = {item: "viewItem", res: "viewRes", craft: "viewCraft", mech: "viewMech", aldur: "viewAldur", mods: "viewMods", cmp: "viewCmp"};
 function showTab(t) {
   if (!TABS[t]) t = "item";
   for (const k in TABS) { $(TABS[k]).hidden = k !== t; $("tab" + k[0].toUpperCase() + k.slice(1)).setAttribute("aria-selected", k === t); }
@@ -1014,9 +1070,327 @@ function showTab(t) {
 for (const k in TABS) $("tab" + k[0].toUpperCase() + k.slice(1)).onclick = () => showTab(k);
 try { showTab(localStorage.getItem("poe2tab") || "item"); } catch {}
 
+// ---------- «Сравнение»: worn item (A) vs new drop (B), scored by what matters for the build ----------
+const CMP_GROUPS = [
+  ["def", "Здоровье и защита"], ["res", "Сопротивления"], ["attr", "Атрибуты"], ["ms", "Скорость бега"],
+  ["atk", "Урон атак"], ["spell", "Урон заклинаний"], ["crit", "Криты"], ["speed", "Скорость атак и чар"],
+  ["lvl", "Уровни умений"], ["minion", "Миньоны"], ["mana", "Мана и дух"], ["util", "Прочее: реген, лич, редкость"]
+];
+const CMP_PRESETS = [
+  ["Атака", {def:1, res:1, attr:1, ms:1, atk:2, spell:0, crit:1, speed:2, lvl:1, minion:0, mana:1, util:1}],
+  ["Заклинания", {def:1, res:1, attr:1, ms:1, atk:0, spell:2, crit:1, speed:2, lvl:2, minion:0, mana:2, util:1}],
+  ["Миньоны", {def:1, res:1, attr:1, ms:1, atk:0, spell:0, crit:0, speed:0, lvl:2, minion:2, mana:2, util:1}],
+  ["Выживание", {def:2, res:2, attr:1, ms:1, atk:1, spell:1, crit:0, speed:1, lvl:1, minion:1, mana:1, util:1}],
+  ["Всё понемногу", Object.fromEntries(CMP_GROUPS.map(([k]) => [k, 1]))]
+];
+const CMP_WMUL = [0, 1, 2.5];
+const CMP_WTXT = ["не нужно", "полезно", "главное"];
+const EL = {fire: "огню", cold: "холоду", lightning: "молнии", chaos: "хаосу"};
+const AT = {strength: "Сила", dexterity: "Ловкость", intelligence: "Интеллект"};
+// [regex on the cleaned lowercase line, (match, value, line) => [[key, label, group, points per unit, value]...], local kind]
+// local "def": on armour pieces these are already in Armour/Evasion/ES of the item; "wpn": on weapons they are in its DPS.
+const avg = m => (+m[1] + +m[2]) / 2;
+const CMP_RULES = [
+  [/adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (\w+) damage to attacks/, m => [["addatk_" + m[3], `Добавленный урон атакам (${m[3]}), среднее`, "atk", 0.4, avg(m)]]],
+  [/adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (\w+) damage to spells/, m => [["addspell_" + m[3], `Добавленный урон чарам (${m[3]}), среднее`, "spell", 0.4, avg(m)]]],
+  [/adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (\w+) damage$/, m => [["addwpn_" + m[3], `Добавленный урон оружия (${m[3]}), среднее`, "atk", 0.4, avg(m)]], "wpn"],
+  [/to level of all (.+?) skills/, (m, v) => [["lvl_" + m[1], `+ к уровню умений (${m[1]})`, /minion/.test(m[1]) ? "minion" : /spell|fire|cold|lightning|chaos/.test(m[1]) ? "spell" : /melee|projectile|attack/.test(m[1]) ? "atk" : "lvl", 8, v]]],
+  [/minion|companion/, (m, v, l) => [["min_" + l.replace(/-?\d+(?:\.\d+)?/g, "#"), "Миньоны: " + l.replace(/-?\d+(?:\.\d+)?/g, "#"), "minion", 0.5, v]]],
+  [/to all elemental resistances/, (m, v) => ["fire", "cold", "lightning"].map(e => ["res_" + e, "Сопротивление " + EL[e], "res", 0.5, v])],
+  [/to (fire|cold|lightning|chaos) and (fire|cold|lightning|chaos) resistances/, (m, v) => [m[1], m[2]].map(e => ["res_" + e, "Сопротивление " + EL[e], "res", e === "chaos" ? 0.8 : 0.5, v])],
+  [/to (fire|cold|lightning|chaos) resistance/, (m, v) => [["res_" + m[1], "Сопротивление " + EL[m[1]], "res", m[1] === "chaos" ? 0.8 : 0.5, v]]],
+  [/to maximum life/, (m, v) => [["life", "Здоровье", "def", 0.1, v]]],
+  [/increased maximum life/, (m, v) => [["life_p", "% к здоровью", "def", 1.5, v]]],
+  [/to maximum mana/, (m, v) => [["mana", "Мана", "mana", 0.05, v]]],
+  [/increased maximum mana/, (m, v) => [["mana_p", "% к мане", "mana", 0.5, v]]],
+  [/to maximum energy shield/, (m, v) => [["es", "Энергощит", "def", 0.1, v]], "def"],
+  [/increased (maximum )?energy shield$/, (m, v) => [["def_p", "% к защите (броня/уклонение/щит)", "def", 0.5, v]], "def"],
+  [/to armour$/, (m, v) => [["armour", "Броня", "def", 0.02, v]], "def"],
+  [/to evasion rating$/, (m, v) => [["evasion", "Уклонение", "def", 0.02, v]], "def"],
+  [/increased (armour|evasion rating|armour and evasion|armour and energy shield|evasion and energy shield|armour, evasion and energy shield)$/, (m, v) => [["def_p", "% к защите (броня/уклонение/щит)", "def", 0.5, v]], "def"],
+  [/to all attributes/, (m, v) => Object.keys(AT).map(a => ["attr_" + a, AT[a], "attr", 0.3, v])],
+  [/to (strength|dexterity|intelligence) and (strength|dexterity|intelligence)$/, (m, v) => [m[1], m[2]].map(a => ["attr_" + a, AT[a], "attr", 0.3, v])],
+  [/to (strength|dexterity|intelligence)$/, (m, v) => [["attr_" + m[1], AT[m[1]], "attr", 0.3, v]]],
+  [/increased movement speed/, (m, v) => [["ms", "Скорость передвижения, %", "ms", 2, v]]],
+  [/to spirit$/, (m, v) => [["spirit", "Дух", "mana", 0.4, v]]],
+  [/increased physical damage/, (m, v) => [["phys_p", "% к физ. урону", "atk", 0.5, v]], "wpn"],
+  [/increased spell damage/, (m, v) => [["spell_p", "% к урону чар", "spell", 0.5, v]]],
+  [/increased (fire|cold|lightning|chaos|elemental) damage/, (m, v) => [["dmg_" + m[1], `% к урону (${m[1]})`, "atk|spell", 0.4, v]]],
+  [/increased (projectile|area|melee) damage/, (m, v) => [["dmg_" + m[1], `% к урону (${m[1]})`, m[1] === "melee" ? "atk" : "atk|spell", 0.4, v]]],
+  [/increased attack speed/, (m, v) => [["aspd", "% к скорости атаки", "speed", 1.5, v]], "wpn"],
+  [/increased cast speed/, (m, v) => [["cspd", "% к скорости чар", "speed", 1.5, v]]],
+  [/to critical (hit|strike) chance/, (m, v) => [["crit_f", "Шанс крита оружия, %", "crit", 5, v]], "wpn"],
+  [/increased critical (hit|strike) chance/, (m, v) => [["crit_p", "% к шансу крита", "crit", 0.3, v]], "wpn"],
+  [/critical (damage|strike multiplier|hit bonus)|critical damage bonus/, (m, v) => [["critdmg", "% к бонусу крит. урона", "crit", 0.4, v]]],
+  [/to accuracy rating/, (m, v) => [["acc", "Меткость", "atk", 0.02, v]], "wpn"],
+  [/life regeneration|regenerate .* life/, (m, v) => [["regen", "Регенерация здоровья", "util", 0.3, v]]],
+  [/mana regeneration/, (m, v) => [["mregen", "% к регенерации маны", "mana", 0.3, v]]],
+  [/leech/, (m, v, l) => [["leech_" + (/mana/.test(l) ? "m" : "l"), /mana/.test(l) ? "Похищение маны, %" : "Похищение здоровья, %", "util", 1.5, v]]],
+  [/(life|mana) (gained )?on kill|gain (\d+ )?(life|mana) per enemy killed/, (m, v, l) => [["onkill_" + (/mana/.test(l) ? "m" : "l"), /mana/.test(l) ? "Мана за убийство" : "Здоровье за убийство", "util", 0.1, v]]],
+  [/rarity of items/, (m, v) => [["rarity", "% к редкости предметов", "util", 0.3, v]]],
+  [/stun threshold/, (m, v) => [["stun", "Порог оглушения", "def", 0.01, v]]],
+  [/block chance/, (m, v) => [["block", "Шанс блока, %", "def", 1, v]]],
+  [/attribute requirements|light radius|stun duration|charm|flask/, () => []]
+];
+const cmpClean = t => t.replace(/\s*\((T\d+[^)]*|неявный|руна|crafted|desecrated|fractured|augmented|implicit|rune|enchant)\)\s*$/i, "").trim();
+// weapon / armour base properties: "Armour: 250 (augmented)", "Physical Damage: 112-208", "Attacks per Second: 1.60"
+function cmpProps(lines) {
+  const p = {};
+  for (const raw of lines || []) {
+    const l = String(raw).replace(/\((augmented|unmet)\)/gi, "").trim();
+    let m = l.match(/^([A-Za-z ]+):\s*(.+)$/); if (!m) continue;
+    const k = m[1].trim().toLowerCase(), v = m[2];
+    const nums = (v.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    if (!nums.length) continue;
+    const pairsAvg = () => { let s = 0; for (const r of v.matchAll(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/g)) s += (+r[1] + +r[2]) / 2; return s; };
+    if (k === "armour") p.armour = nums[0];
+    else if (k === "evasion rating") p.evasion = nums[0];
+    else if (k === "energy shield") p.es = nums[0];
+    else if (k === "physical damage") p.phys = pairsAvg();
+    else if (/^(elemental|fire|cold|lightning) damage$/.test(k)) p.ele = (p.ele || 0) + pairsAvg();
+    else if (k === "chaos damage") p.chaos = pairsAvg();
+    else if (k === "critical hit chance" || k === "critical strike chance") p.crit = nums[0];
+    else if (k === "attacks per second") p.aps = nums[0];
+    else if (/block chance/.test(k)) p.block = nums[0];
+    else if (k === "spirit") p.spirit = nums[0];
+  }
+  return p;
+}
+function cmpStats(it) {
+  const st = new Map(), other = [];
+  const add = (key, label, group, pts, v, src) => { const s = st.get(key) || {label, group, pts, v: 0, src: []}; s.v += v; if (src) s.src.push(src); st.set(key, s); };
+  const p = it.p || {};
+  const hasDef = p.armour != null || p.evasion != null || p.es != null;
+  const isWpn = p.phys != null || p.ele != null || p.aps != null;
+  if (p.armour) add("armour", "Броня", "def", 0.02, p.armour);
+  if (p.evasion) add("evasion", "Уклонение", "def", 0.02, p.evasion);
+  if (p.es) add("es", "Энергощит", "def", 0.1, p.es);
+  if (p.block) add("block", "Шанс блока, %", "def", 1, p.block);
+  if (p.spirit) add("spirit", "Дух", "mana", 0.4, p.spirit);
+  if (isWpn) {
+    const aps = p.aps || 1;
+    if (p.phys) add("wdps_phys", "Физ. DPS оружия", "atk", 0.12, Math.round(p.phys * aps * 10) / 10);
+    if (p.ele || p.chaos) add("wdps_ele", "Стихийный и хаос DPS оружия", "atk", 0.12, Math.round(((p.ele || 0) + (p.chaos || 0)) * aps * 10) / 10);
+    if (p.crit) add("crit_f", "Шанс крита оружия, %", "crit", 5, p.crit);
+  }
+  for (const raw of [...(it.implicit || []), ...(it.mods || [])]) {
+    const line = cmpClean(raw), l = line.toLowerCase();
+    let vals = (line.match(/[+-]?\d+(?:\.\d+)?/g) || []).map(Number);
+    let ll = l;
+    if (/\breduced\b/.test(l)) { ll = l.replace(/\breduced\b/, "increased"); vals = vals.map(v => -Math.abs(v)); }
+    const v = vals[0] ?? 0;
+    let done = false;
+    for (const [re, fn, local] of CMP_RULES) {
+      const m = ll.match(re); if (!m) continue;
+      done = true;
+      if ((local === "def" && hasDef) || (local === "wpn" && isWpn)) break;   // already inside the base properties
+      for (const [key, label, group, pts, val] of fn(m, v, line)) add(key, label, group, pts, val, line);
+      break;
+    }
+    if (!done) other.push(line);
+  }
+  return {st, other};
+}
+
+const cmp = {A: null, B: null, img: {A: null, B: null}, slot: null, ctl: null};
+let cmpW = {};
+try { cmpW = JSON.parse(localStorage.getItem("poe2cmp:w") || "{}"); } catch {}
+if (!Object.keys(cmpW).length) cmpW = {...CMP_PRESETS[4][1]};
+try { const s = JSON.parse(localStorage.getItem("poe2cmp:slots") || "{}"); cmp.A = s.A || null; cmp.B = s.B || null; } catch {}
+try { $("cmpBuild").value = localStorage.getItem("poe2cmp:build") || ""; } catch {}
+const cmpSave = () => { try { localStorage.setItem("poe2cmp:slots", JSON.stringify({A: cmp.A, B: cmp.B})); localStorage.setItem("poe2cmp:w", JSON.stringify(cmpW)); localStorage.setItem("poe2cmp:build", $("cmpBuild").value); } catch {} };
+const cmpWorn = cat => { try { return JSON.parse(localStorage.getItem("poe2cmp:worn:" + cat) || "null"); } catch { return null; } };
+const cmpRemember = it => { try { if (it?.cat) localStorage.setItem("poe2cmp:worn:" + it.cat, JSON.stringify(it)); } catch {} };
+const wOf = g => Math.max(...g.split("|").map(x => CMP_WMUL[cmpW[x] ?? 1]));
+const nf = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
+const sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "") + nf(Math.abs(n));
+
+function cmpRenderW() {
+  $("cmpPresets").innerHTML = CMP_PRESETS.map(([t, w], i) => `<button data-i="${i}" aria-pressed="${CMP_GROUPS.every(([k]) => (cmpW[k] ?? 1) === w[k])}">${esc(t)}</button>`).join("");
+  $("cmpW").innerHTML = CMP_GROUPS.map(([k, t]) => `<div class="wr"><span>${esc(t)}</span><span class="seg">${CMP_WTXT.map((x, i) => `<button data-k="${k}" data-v="${i}" aria-pressed="${(cmpW[k] ?? 1) === i}">${x}</button>`).join("")}</span></div>`).join("");
+}
+$("cmpPresets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; cmpW = {...CMP_PRESETS[+b.dataset.i][1]}; cmpRenderW(); cmpRender(); cmpSave(); });
+$("cmpW").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (!b) return; cmpW[b.dataset.k] = +b.dataset.v; cmpRenderW(); cmpRender(); cmpSave(); });
+$("cmpBuild").addEventListener("change", cmpSave);
+
+function cmpTip(s) {
+  const it = cmp[s], t = $("cmpTip" + s);
+  if (!it) { t.innerHTML = `<div class="empty">${s === "A" ? "Здесь появится надетая вещь" : "Здесь появится новая вещь"}</div>`; return; }
+  const [rc, hdr] = RC[it.rarity] || RC.rare;
+  t.style.setProperty("--rc", rc); t.style.setProperty("--hdr", hdr);
+  const cls = MODS ? classOf(it.base) : null;
+  const badge = m => { if (!cls) return ""; const x = tierOf(m, cls); if (!x || !x.fits) return ""; return `<span class="tier ${x.T === 1 ? "t1" : x.T === 2 ? "t2" : x.T <= 4 ? "t3" : ""}" title="${esc(`${x.name}: тир ${x.T} из ${x.N}, ролл ${x.roll}%`)}">T${x.T}/${x.N}</span>`; };
+  const p = it.p || {}, pl = [];
+  if (p.armour) pl.push(`Броня <b>${p.armour}</b>`); if (p.evasion) pl.push(`Уклонение <b>${p.evasion}</b>`); if (p.es) pl.push(`Энергощит <b>${p.es}</b>`);
+  if (p.block) pl.push(`Блок <b>${p.block}%</b>`); if (p.spirit) pl.push(`Дух <b>${p.spirit}</b>`);
+  if (p.phys != null || p.ele != null) pl.push(`DPS <b>${nf(((p.phys || 0) + (p.ele || 0) + (p.chaos || 0)) * (p.aps || 1))}</b>`);
+  if (p.crit) pl.push(`Крит <b>${p.crit}%</b>`); if (p.aps) pl.push(`APS <b>${p.aps}</b>`);
+  const showName = it.rarity === "rare" || it.rarity === "unique";
+  t.innerHTML = `<header>${showName && it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}<div class="${showName && it.name ? "bt" : "nm"}">${esc(it.base || it.name || "?")}</div><div class="cls">${esc((CATS.find(c => c[0] === it.cat) || [, ""])[1])}${it.ilvl ? " · ур. " + esc(it.ilvl) : ""}</div></header>`
+    + (pl.length ? `<section class="kv">${pl.join(" &nbsp; ")}</section>` : "")
+    + ((it.implicit || []).length ? `<section>${it.implicit.map(m => `<div class="mod imp">${esc(m)}</div>`).join("")}</section>` : "")
+    + ((it.mods || []).length ? `<section>${it.mods.map(m => `<div class="mod">${esc(cmpClean(m))}${badge(cmpClean(m))}</div>`).join("")}</section>` : "")
+    + (it.corrupted ? `<section class="cor">Осквернён</section>` : "");
+}
+function cmpTierInfo(it) {
+  const cls = MODS && classOf(it.base); if (!cls) return null;
+  let p = 0, s = 0; const ts = [];
+  for (const m of it.mods || []) { const x = tierOf(cmpClean(m), cls); if (x && x.fits) { x.g === "P" ? p++ : s++; ts.push(x.T); } }
+  const max = it.rarity === "rare" ? 3 : it.rarity === "magic" ? 1 : 0;
+  return {top: ts.filter(t => t <= 2).length, avg: ts.length ? ts.reduce((a, b) => a + b, 0) / ts.length : 0, n: ts.length, freeP: Math.max(0, max - p), freeS: Math.max(0, max - s), max};
+}
+
+function cmpRender() {
+  cmpTip("A"); cmpTip("B");
+  $("cmpVisA").disabled = !(sample && visionOk && cmp.img.A); $("cmpVisB").disabled = !(sample && visionOk && cmp.img.B);
+  $("cmpAsk").disabled = !(sample && cmp.A && cmp.B);
+  $("cmpWear").disabled = !cmp.B; $("cmpSwap").disabled = !(cmp.A || cmp.B);
+  const V = $("cmpVerdict"), T = $("cmpTable"), TI = $("cmpTiers");
+  if (!cmp.A || !cmp.B) { V.innerHTML = `<p class="note">${!cmp.A && !cmp.B ? "Загрузи обе вещи" : !cmp.A ? "Загрузи надетую вещь" : "Загрузи новую вещь"}, и здесь появится, какая лучше и почему.</p>`; T.innerHTML = ""; TI.innerHTML = ""; return; }
+  const a = cmpStats(cmp.A), b = cmpStats(cmp.B);
+  const rows = [];
+  for (const k of new Set([...a.st.keys(), ...b.st.keys()])) {
+    const x = a.st.get(k), y = b.st.get(k), s = x || y;
+    const va = x?.v || 0, vb = y?.v || 0, d = vb - va;
+    if (Math.abs(d) < 1e-9 && !va) continue;
+    rows.push({k, label: s.label, group: s.group, va, vb, d, score: d * s.pts * wOf(s.group), raw: d * s.pts});
+  }
+  const total = rows.reduce((t, r) => t + r.score, 0);
+  const gains = rows.filter(r => r.score > 0.05).sort((p, q) => q.score - p.score);
+  const losses = rows.filter(r => r.score < -0.05).sort((p, q) => p.score - q.score);
+  const ignored = rows.filter(r => !r.score && Math.abs(r.raw) > 0.05);
+  const say = r => /^% /.test(r.label) ? `${sgn(r.d)}${r.label}` : /, %$/.test(r.label) || r.k.startsWith("res_") ? `${r.label.replace(/, %$/, "")} ${sgn(r.d)}%` : `${r.label} ${sgn(r.d)}`;
+  const verdict = total > 2 ? ["Новая лучше", "up"] : total < -2 ? ["Надетая лучше, оставь её", "dn"] : ["Примерно равны", ""];
+  const warn = [];
+  if (cmp.A.cat && cmp.B.cat && cmp.A.cat !== cmp.B.cat) warn.push("Вещи из разных слотов: сравнение по статам всё равно посчитано, но проверь, что сравниваешь то, что хочешь.");
+  for (const r of rows) if (r.group === "res" && r.d <= -10 && (cmpW.res ?? 1) > 0) warn.push(`${r.label} упадёт на ${nf(-r.d)}%. Если сейчас впритык к капу 75%, закрой эту дыру другой вещью.`);
+  if (rows.some(r => r.group === "attr" && r.d < 0)) warn.push("Атрибутов станет меньше: проверь требования других вещей и камней умений.");
+  if (cmp.A.rarity === "unique" || cmp.B.rarity === "unique") warn.push("У уникальной вещи особые свойства числами не сравниваются. Нажми «Подробный разбор от Claude».");
+  const unk = [...new Set([...a.other.map(o => o + " (надето)"), ...b.other.map(o => o + " (новая)")])];
+  V.innerHTML = `<div class="big ${verdict[1]}">${verdict[0]}</div><p class="note">Счёт по приоритетам: <b>${sgn(total)}</b> в пользу ${total >= 0 ? "новой" : "надетой"}. Больше 2 очков в любую сторону уже заметная разница.</p>`
+    + (gains.length ? `<p><span class="up">Новая даёт:</span> ${gains.slice(0, 5).map(r => esc(say(r))).join(", ")}.</p>` : "")
+    + (losses.length ? `<p><span class="dn">Теряешь:</span> ${losses.slice(0, 5).map(r => esc(say(r))).join(", ")}.</p>` : "")
+    + (ignored.length ? `<p class="note">Не важно для билда (не в счёте): ${ignored.map(r => esc(say(r))).join(", ")}.</p>` : "")
+    + (unk.length ? `<p class="note">Не учтено, оцени сам: ${unk.map(esc).join("; ")}.</p>` : "")
+    + warn.map(w => `<div class="warn">${esc(w)}</div>`).join("");
+  const gi = Object.fromEntries(CMP_GROUPS.map(([k], i) => [k, i]));
+  rows.sort((p, q) => (gi[p.group.split("|")[0]] - gi[q.group.split("|")[0]]) || Math.abs(q.score) - Math.abs(p.score));
+  T.innerHTML = `<thead><tr><th>Стат</th><th class="n">Надето</th><th class="n">Новая</th><th class="n">Разница</th><th class="n">Очки</th></tr></thead><tbody>`
+    + rows.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${r.va ? nf(r.va) : "—"}</td><td class="n">${r.vb ? nf(r.vb) : "—"}</td><td class="n ${r.d > 0 ? "up" : r.d < 0 ? "dn" : ""}">${r.d ? sgn(r.d) : "="}</td><td class="n ${r.score > 0 ? "up" : r.score < 0 ? "dn" : ""}">${r.score ? sgn(r.score) : "0"}</td></tr>`).join("") + `</tbody>`;
+  const ta = cmpTierInfo(cmp.A), tb = cmpTierInfo(cmp.B);
+  const tl = (t, it) => !t ? `<td colspan="3" class="note">нет данных poe2db для этой базы</td>` : `<td class="n">${t.n ? "T" + nf(t.avg) : "—"}</td><td class="n">${t.top}</td><td class="n">${it.corrupted ? "осквернена" : t.max ? `${t.freeP} П / ${t.freeS} С` : "—"}</td>`;
+  TI.innerHTML = MODS && (ta || tb) ? `<h2 style="margin-top:16px">Тиры и запас под крафт</h2><div class="scroll"><table class="cmpt"><thead><tr><th></th><th class="n">Средний тир</th><th class="n">T1–T2</th><th class="n">Свободно</th></tr></thead><tbody><tr><td>Надето</td>${tl(ta, cmp.A)}</tr><tr><td>Новая</td>${tl(tb, cmp.B)}</tr></tbody></table></div><p class="note">Тир 1 лучший. Свободные префиксы (П) и суффиксы (С) можно докрафтить, так что вещь с пустыми местами может стать лучше, чем сейчас.</p>` : "";
+}
+
+function cmpSet(s, it, note) {
+  it.p = it.p || cmpProps(it.props);
+  if (!it.cat) it.cat = pick(CLASS_MAP, (it.cls || "") + " " + (it.base || ""));
+  cmp[s] = it; $("cmpAi").innerHTML = "";
+  if (s === "A") cmpRemember(it);
+  if (s === "B" && it.cat && (!cmp.A || cmp.A.cat !== it.cat)) {
+    const w = cmpWorn(it.cat);
+    if (w) { cmp.A = w; setSt("cmpStA", "Подставил надетую вещь для этого слота из памяти. Если надето другое, загрузи её."); }
+  }
+  setSt("cmpSt" + s, note || "");
+  cmpSave(); cmpRender();
+}
+function cmpParse(txt) {
+  const it = parseText(txt);
+  it.props = txt.replace(/\r/g, "").split("\n").map(l => l.trim()).filter(l => /^[A-Za-z ]+:\s*[\d+-]/.test(l));
+  return it;
+}
+async function cmpVision(s) {
+  if (!sample || !visionOk || !cmp.img[s]) return;
+  $("cmpVis" + s).disabled = true; setSt("cmpSt" + s, "Читаю скриншот...");
+  try {
+    const it = await sample.json(
+`На картинке скриншот подсказки предмета из Path of Exile 2. Перепиши его данные точно как на картинке, на том же языке. Ничего не выдумывай: если строка не читается, пропусти её.
+Редкость определяй по цвету названия: жёлтый = rare, оранжево-коричневый = unique, синий = magic, белый = normal. Если есть строка "Rarity:", верь ей.
+В props перепиши строки базовых свойств вида "Armour: 250", "Evasion Rating: 120", "Energy Shield: 60", "Physical Damage: 20-45", "Elemental Damage: 5-10, 3-30", "Critical Hit Chance: 5.00%", "Attacks per Second: 1.40", "Block chance: 25%", "Spirit: 100". Требования (Requires) не пиши.
+Ответь только JSON такого вида:
+{"cls":"класс предмета","rarity":"normal|magic|rare|unique","name":"имя (у редких и уникальных, иначе пусто)","base":"базовый предмет","ilvl":"уровень предмета или пусто","quality":"качество числом или пусто","corrupted":false,"props":["строки базовых свойств"],"implicit":["неявные свойства и руны"],"mods":["явные свойства, каждое строкой как в игре"]}`,
+      {images: cmp.img[s], modelTier: "default"});
+    cmpSet(s, it, "Готово. Сверь цифры со скриншотом, распознавание иногда ошибается.");
+  } catch (e) { setSt("cmpSt" + s, errMsg(e), true); }
+  finally { $("cmpVis" + s).disabled = !cmp.img[s]; }
+}
+function cmpImage(s, f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  cmp.img[s] = f;
+  $("cmpDropTxt" + s).innerHTML = `<img alt="Скриншот" src="${URL.createObjectURL(f)}">`;
+  if (sample && visionOk) cmpVision(s);
+  else setSt("cmpSt" + s, "Распознавание картинок работает, когда страница открыта в Claude. Можно вставить текст предмета.", true);
+}
+for (const s of ["A", "B"]) {
+  $("cmpFile" + s).addEventListener("change", e => cmpImage(s, e.target.files[0]));
+  const d = $("cmpDrop" + s);
+  d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
+  d.addEventListener("dragleave", () => d.classList.remove("over"));
+  d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); cmpImage(s, e.dataTransfer.files[0]); });
+  d.closest(".panel").addEventListener("pointerdown", () => { cmp.slot = s; });
+  $("cmpVis" + s).onclick = () => cmpVision(s);
+  $("cmpParse" + s).onclick = () => {
+    const txt = $("cmpRaw" + s).value.trim();
+    if (!txt) { setSt("cmpSt" + s, "Вставь текст предмета.", true); return; }
+    const it = cmpParse(txt);
+    cmpSet(s, it, it.mods.length ? `Разобрано свойств: ${it.mods.length}.` : "Свойства не нашлись, проверь текст.");
+  };
+  $("cmpFromItem" + s).onclick = () => {
+    readForm();
+    if (!item.base && !item.mods.length) { setSt("cmpSt" + s, "На вкладке «Предмет» пусто.", true); return; }
+    const raw = $("raw").value;
+    const props = raw && parseText(raw).base === item.base ? cmpParse(raw).props : [];
+    cmpSet(s, {...item, implicit: [...item.implicit], mods: [...item.mods], props}, "Взято из вкладки «Предмет».");
+  };
+}
+// Ctrl+V on this tab goes to the slot you last touched, otherwise to the empty one
+window.addEventListener("paste", e => {
+  if ($("viewCmp").hidden) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
+  if (!f) return;
+  e.preventDefault(); e.stopPropagation();
+  cmpImage(cmp.slot || (!cmp.A ? "A" : "B"), f);
+}, true);
+$("cmpWear").onclick = () => { if (!cmp.B) return; cmp.A = cmp.B; cmp.B = null; cmp.img.B = null; cmpRemember(cmp.A); $("cmpDropTxtB").textContent = "Скриншот того, что выпало: перетащи, выбери файл или Ctrl+V"; setSt("cmpStA", "Новая вещь теперь надета и запомнена для этого слота."); setSt("cmpStB", ""); $("cmpAi").innerHTML = ""; cmpSave(); cmpRender(); };
+$("cmpSwap").onclick = () => { [cmp.A, cmp.B] = [cmp.B, cmp.A]; [cmp.img.A, cmp.img.B] = [cmp.img.B, cmp.img.A]; const t = $("cmpDropTxtA").innerHTML; $("cmpDropTxtA").innerHTML = $("cmpDropTxtB").innerHTML; $("cmpDropTxtB").innerHTML = t; if (cmp.A) cmpRemember(cmp.A); $("cmpAi").innerHTML = ""; cmpSave(); cmpRender(); };
+$("cmpStop").onclick = () => cmp.ctl?.abort();
+$("cmpAsk").onclick = async () => {
+  if (!sample || !cmp.A || !cmp.B) return;
+  cmpSave();
+  const strip = it => ({rarity: it.rarity, name: it.name, base: it.base, ilvl: it.ilvl, quality: it.quality, corrupted: it.corrupted, props: it.props || [], implicit: it.implicit, mods: (it.mods || []).map(cmpClean)});
+  const pr = CMP_GROUPS.map(([k, t]) => `${t}: ${CMP_WTXT[cmpW[k] ?? 1]}`).join("; ");
+  cmp.ctl = new AbortController();
+  $("cmpAsk").disabled = true; $("cmpStop").hidden = false; setSt("cmpSt", "Claude сравнивает вещи, это займёт до минуты...");
+  try {
+    const r = await sample.json(
+`Ты опытный игрок Path of Exile 2 (версия 0.4 и новее). Игрок решает, менять ли надетую вещь на новую. Сравни их для его билда и объясни простыми словами, почему.
+Билд со слов игрока: ${$("cmpBuild").value.trim() || "не указан"}.
+Приоритеты игрока: ${pr}.
+Надето: ${JSON.stringify(strip(cmp.A))}
+Новая: ${JSON.stringify(strip(cmp.B))}
+Учитывай: локальные свойства брони и оружия (они уже входят в броню, уклонение, щит, урон оружия), особые свойства уникальных вещей, свободные места под крафт и тиры, требования атрибутов, риск потерять сопротивления. Если для решения важно то, чего ты не знаешь (например, кап резистов), скажи, что проверить.
+Ответь только JSON, тексты по-русски:
+{"winner":"new"|"worn"|"equal","confidence":"низкая"|"средняя"|"высокая","summary":"1-2 предложения: что надеть и главная причина","reasons":[{"side":"new"|"worn","text":"коротко, с цифрами"}],"check":["что проверить перед заменой"],"craft":"можно ли улучшить одну из вещей крафтом и как, или пусто"}`,
+      {modelTier: "complex", signal: cmp.ctl.signal});
+    const W = {new: ["Claude: надевай новую", "up"], worn: ["Claude: оставь надетую", "dn"], equal: ["Claude: примерно равны", ""]}[r.winner] || ["Claude", ""];
+    $("cmpAi").innerHTML = `<div class="tag"><div class="big ${W[1]}">${esc(W[0])}</div>${r.confidence ? `<span class="conf">уверенность: ${esc(r.confidence)}</span>` : ""}<p>${esc(r.summary || "")}</p>`
+      + (Array.isArray(r.reasons) && r.reasons.length ? `<ul class="drv">${r.reasons.map(x => `<li><span class="${x.side === "new" ? "p" : "m"}">${x.side === "new" ? "Н" : "С"}</span><span>${esc(x.text)}</span></li>`).join("")}</ul><p class="note">Н: довод за новую, С: за надетую (старую).</p>` : "")
+      + (Array.isArray(r.check) && r.check.length ? r.check.map(c => `<div class="warn">Проверь: ${esc(c)}</div>`).join("") : "")
+      + (r.craft ? `<p class="note">Крафт: ${esc(r.craft)}</p>` : "") + `</div>`;
+    setSt("cmpSt", "");
+  } catch (e) { setSt("cmpSt", e?.code === "cancelled" ? "Остановлено." : errMsg(e), e?.code !== "cancelled"); }
+  finally { $("cmpAsk").disabled = false; $("cmpStop").hidden = true; }
+};
+cmpRenderW();
+for (const ms of [0, 1500, 4000]) setTimeout(cmpRender, ms);   // Claude access arrives asynchronously
+$("tabCmp").addEventListener("click", cmpRender);
+{ let n = 0; const t = setInterval(() => { if (MODS || ++n > 30) { clearInterval(t); cmpRender(); } }, 1000); }   // tiers appear once mods.json is loaded
+
 // opening state: example item
 $("raw").value = EXAMPLE;
 toForm(parseText(EXAMPLE));
 setSt("st1", "Это пример. Замени его своим предметом.");
 }
 </script>
+
+</body></html>
