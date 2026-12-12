@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.6.0
+// @version      0.6.1
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -106,13 +106,13 @@
   const searchCache = new Map();   // same search within 5 minutes: reuse, don't ask the trade site again
   async function getStats() {
     try {
-      const c = JSON.parse(localStorage.getItem("p2th:stats") || "null");
-      if (c && Date.now() - c.at < 86400000) return c.data;
+      const c = JSON.parse(localStorage.getItem("p2th:stats:v2") || "null");
+      if (c && Date.now() - c.at < 6 * 3600000) return c.data;   // 6 h: stat ids can change with a patch
     } catch {}
     const r = await api("/api/trade2/data/stats");
     if (!r.ok) throw new Error("stats " + r.status);
     const data = (await r.json()).result;
-    try { localStorage.setItem("p2th:stats", JSON.stringify({ at: Date.now(), data })); } catch {}
+    try { localStorage.setItem("p2th:stats:v2", JSON.stringify({ at: Date.now(), data })); } catch {}
     return data;
   }
 
@@ -233,15 +233,18 @@
       else if (m.match.val != null) { const v = m.match.val * pct; f.value = { min: Number.isInteger(m.match.val) ? Math.floor(v) : Math.floor(v * 10) / 10 }; }
       return f;
     });
-    const build = (n, ilvl) => {
-      const filters = mkFilters();
+    const bad = new Set();   // stat ids the trade site rejected
+    const build = (n, ilvl, only) => {
+      let filters = mkFilters().filter(f => !bad.has(f.id));
+      if (only) filters = filters.filter(f => f.id === only);
+      n = Math.min(n, filters.length);
       const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
       const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
       if (item.base && !safeMode) q.query.type = item.base;
       if (item.rarity === "unique" && item.name) q.query.name = item.name;
       q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
       if (ilvl && item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
-      if (item.rarity === "unique" || !on.length) q.query.stats = [{ type: "and", filters: [] }];
+      if (item.rarity === "unique" || !filters.length) q.query.stats = [{ type: "and", filters: [] }];
       return q;
     };
     // in "similar" mode, loosen step by step if too few listings: drop item level, then one fewer matching mod
@@ -259,8 +262,29 @@
         let msg = ""; try { const j = await r.json(); msg = (j.error && j.error.message) || ""; } catch {}
         console.warn("[p2th] search 400:", msg, JSON.stringify(build(n, lv)));
         safeMode = true; onStatus && onStatus("Трейд не принял запрос" + (msg ? ` (${msg})` : "") + ", пробую проще...");
-        const r2 = await api(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(build(n, lv)) });
-        if (r2.ok) { s = await r2.json(); relaxed = (note ? note + ", " : "") + "без тиров и базы"; if (s.total >= 3) break; continue; }
+        try { localStorage.removeItem("p2th:stats:v2"); } catch {}   // stat list may be outdated: reload it next time
+        const post = q => api(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(q) });
+        let r2 = await post(build(n, lv));
+        if (r2.status === 400) {
+          // find which part the trade site rejects: first the query without any mods, then each mod on its own
+          onStatus && onStatus("Ищу, какое свойство не нравится трейду...");
+          const ids = [...new Set(mkFilters().map(f => f.id))];
+          const base = build(n, false); base.query.stats = [{ type: "and", filters: [] }];
+          const rb = await post(base);
+          if (rb.status === 400) {
+            let m3 = ""; try { const j = await rb.json(); m3 = (j.error && j.error.message) || ""; } catch {}
+            throw new Error(`трейд не принимает даже запрос без свойств (${m3 || msg}). Скинь Claude этот текст: ${JSON.stringify(base).slice(0, 400)}`);
+          }
+          for (const id of ids.slice(0, 8)) {
+            const one = await post(build(1, false, id));
+            if (one.status === 400) bad.add(id);
+            else if (one.status === 429) break;
+          }
+          if (bad.size === ids.length) throw new Error("трейд не принял ни одно свойство этой вещи (" + msg + "). Скинь Claude текст вещи");
+          r2 = await post(build(n, lv));
+        }
+        const badText = on.filter(m => bad.has(m.match.id)).map(m => m.text);
+        if (r2.ok) { s = await r2.json(); relaxed = [note, "без тиров и базы", badText.length ? "без свойств, которые трейд не принял: " + badText.join("; ") : ""].filter(Boolean).join(", "); if (s.total >= 3) break; continue; }
         let m2 = ""; try { const j = await r2.json(); m2 = (j.error && j.error.message) || ""; } catch {}
         throw new Error("поиск: ошибка " + r2.status + (m2 || msg ? ` (${m2 || msg})` : ""));
       }
