@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.5.2
+// @version      0.6.0
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -76,14 +76,34 @@
 
   // ---------- trade API (runs with the player's own browser session and IP) ----------
   // on the trade site: normal fetch; on the pricer page: Tampermonkey request to the trade site (sends the player's cookies)
-  function api(path, opts = {}) {
-    if (ON_TRADE) return fetch(path, opts);
+  function rawApi(path, opts = {}) {
+    if (ON_TRADE) return fetch(path, opts).then(r => ({ ok: r.ok, status: r.status, json: () => r.json(), text: () => r.text(), header: h => r.headers.get(h) }));
     return new Promise((res, rej) => GM_xmlhttpRequest({
       method: opts.method || "GET", url: "https://www.pathofexile.com" + path, headers: opts.headers, data: opts.body, timeout: 20000,
-      onload: r => res({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.responseText), text: async () => r.responseText }),
+      onload: r => res({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.responseText), text: async () => r.responseText,
+        header: h => { const m = String(r.responseHeaders || "").match(new RegExp("^" + h + ":\\s*(.*)$", "im")); return m ? m[1].trim() : null; } }),
       onerror: () => rej(new Error("нет связи с трейд-сайтом")), ontimeout: () => rej(new Error("трейд-сайт не ответил"))
     }));
   }
+  // The trade site limits how often you can search (stricter at league start). Keep a gap between calls,
+  // and on 429 wait as long as it asks (Retry-After) and try again once, showing a countdown.
+  let lastCall = 0, waitHook = null;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function api(path, opts = {}) {
+    for (let attempt = 0; ; attempt++) {
+      const gap = (opts.method === "POST" ? 2500 : 1200) - (Date.now() - lastCall);
+      if (gap > 0) await sleep(gap);
+      lastCall = Date.now();
+      const r = await rawApi(path, opts);
+      if (r.status !== 429 || attempt >= 1) return r;
+      let wait = parseInt(r.header && r.header("Retry-After"), 10);
+      if (!(wait > 0)) wait = 60;
+      wait = Math.min(wait, 120);
+      for (let t = wait; t > 0; t--) { waitHook && waitHook(`Трейд просит подождать (лимит запросов). Повторю сам через ${t} с...`); await sleep(1000); }
+      lastCall = Date.now();
+    }
+  }
+  const searchCache = new Map();   // same search within 5 minutes: reuse, don't ask the trade site again
   async function getStats() {
     try {
       const c = JSON.parse(localStorage.getItem("p2th:stats") || "null");
@@ -202,6 +222,10 @@
   // ---------- search shared by the trade panel and the pricer page ----------
   // on = mods to use (each {text, match:{id,val}}); returns listings ranked by similarity, prices converted to exalted
   async function runSearch({ item, on, league, sim, pct, n0, onStatus }) {
+    waitHook = onStatus;
+    const ck = JSON.stringify([league, sim, pct, n0, item.base, item.name, item.rarity, item.ilvl, on.map(m => [m.match.id, m.min, m.match.val])]);
+    const hit = searchCache.get(ck);
+    if (hit && Date.now() - hit.at < 300000) return hit.res;
     let safeMode = false;   // after a 400: no tier minimums, no base type (the trade site rejected something in them)
     const mkFilters = () => on.map(m => {
       const f = { id: m.match.id, disabled: false };
@@ -223,13 +247,13 @@
     // in "similar" mode, loosen step by step if too few listings: drop item level, then one fewer matching mod
     const plan = [[n0, true, ""]];
     if (sim && item.rarity !== "unique") {
-      if (item.ilvl) plan.push([n0, false, "без фильтра уровня предмета"]);
-      if (n0 > 1 && on.length > 1) plan.push([n0 - 1, false, `совпадение ${n0 - 1} из ${on.length}`]);
+      if (n0 > 1 && on.length > 1) plan.push([n0 - 1, false, `совпадение ${n0 - 1} из ${on.length}, без фильтра уровня`]);
+      else if (item.ilvl) plan.push([n0, false, "без фильтра уровня предмета"]);
     }
     let s = null, relaxed = "";
     for (const [n, lv, note] of plan) {
       const r = await api(`/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(build(n, lv)) });
-      if (r.status === 429) { if (s) break; throw new Error("трейд-сайт просит подождать (лимит запросов), попробуй через минуту"); }
+      if (r.status === 429) { if (s) break; throw new Error("трейд-сайт всё ещё просит подождать (лимит запросов). Подожди пару минут и нажми снова"); }
       if (r.status === 401 || r.status === 403) { if (s) break; throw new Error("трейд-сайт не пускает (" + r.status + "): зайди на pathofexile.com в этом браузере и войди в аккаунт"); }
       if (r.status === 400 && !safeMode) {
         let msg = ""; try { const j = await r.json(); msg = (j.error && j.error.message) || ""; } catch {}
@@ -270,6 +294,7 @@
       const sorted = [...rows].sort((a, b) => (a.ex ?? a.p.amount) - (b.ex ?? b.p.amount));
       res.cheapest = `от <b>${esc(fmtP(sorted[0]))}</b>, медиана первых ${sorted.length}: <b>${esc(fmtP(sorted[Math.floor(sorted.length / 2)]))}</b>`;
     }
+    searchCache.set(ck, { at: Date.now(), res });
     return res;
   }
 
