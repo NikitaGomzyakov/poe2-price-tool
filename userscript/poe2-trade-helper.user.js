@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.6.1
+// @version      0.6.2
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -234,15 +234,20 @@
       return f;
     });
     const bad = new Set();   // stat ids the trade site rejected
+    // query "shape" the trade site accepts; patch 1.0 may have renamed status/rarity options, so we try variants and remember what worked
+    const VARIANTS = [{ st: "online", rar: true }, { st: "available", rar: true }, { st: "securable", rar: true }, { st: "online", rar: false }, { st: "available", rar: false }, { st: "any", rar: false }, { st: null, rar: false }];
+    let vi = 0; try { vi = Math.min(VARIANTS.length - 1, Math.max(0, +localStorage.getItem("p2th:qv") || 0)); } catch {}
     const build = (n, ilvl, only) => {
       let filters = mkFilters().filter(f => !bad.has(f.id));
       if (only) filters = filters.filter(f => f.id === only);
       n = Math.min(n, filters.length);
       const group = sim && on.length > 1 && n < on.length ? { type: "count", value: { min: n }, filters } : { type: "and", filters };
-      const q = { query: { status: { option: "online" }, stats: [group], filters: {} }, sort: { price: "asc" } };
+      const V = VARIANTS[vi];
+      const q = { query: { stats: [group], filters: {} }, sort: { price: "asc" } };
+      if (V.st) q.query.status = { option: V.st };
       if (item.base && !safeMode) q.query.type = item.base;
       if (item.rarity === "unique" && item.name) q.query.name = item.name;
-      q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
+      if (V.rar) q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
       if (ilvl && item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
       if (item.rarity === "unique" || !filters.length) q.query.stats = [{ type: "and", filters: [] }];
       return q;
@@ -270,7 +275,13 @@
           onStatus && onStatus("Ищу, какое свойство не нравится трейду...");
           const ids = [...new Set(mkFilters().map(f => f.id))];
           const base = build(n, false); base.query.stats = [{ type: "and", filters: [] }];
-          const rb = await post(base);
+          let rb = await post(base);
+          while (rb.status === 400 && vi < VARIANTS.length - 1) {
+            vi++; onStatus && onStatus(`Подбираю формат запроса для трейда (вариант ${vi + 1} из ${VARIANTS.length})...`);
+            const b2 = build(n, false); b2.query.stats = [{ type: "and", filters: [] }];
+            rb = await post(b2);
+            if (rb.ok) { try { localStorage.setItem("p2th:qv", String(vi)); } catch {} }
+          }
           if (rb.status === 400) {
             let m3 = ""; try { const j = await rb.json(); m3 = (j.error && j.error.message) || ""; } catch {}
             throw new Error(`трейд не принимает даже запрос без свойств (${m3 || msg}). Скинь Claude этот текст: ${JSON.stringify(base).slice(0, 400)}`);
