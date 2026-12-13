@@ -1,8 +1,8 @@
 import json, urllib.request, urllib.parse, base64, io, sys, time, os
 from PIL import Image
 UA={"User-Agent":"poe2-price-helper/0.1"}
-TYPES=[("Currency","Валюта"),("Ritual","Знамения"),("Essences","Эссенции"),("Delirium","Делириум"),("Breach","Разлом"),("Abyss","Бездна"),("Expedition","Экспедиция"),("Runes","Руны"),("SoulCores","Ядра душ"),("Idols","Идолы"),("Fragments","Фрагменты"),("Verisium","Веризий"),("UncutGems","Неогранённые камни"),("LineageSupportGems","Камни родословной")]
-UTYPES=[("UniqueWeapons","Оружие"),("UniqueArmours","Броня"),("UniqueAccessories","Бижутерия"),("UniqueJewels","Самоцветы"),("UniqueFlasks","Флаконы"),("UniqueCharms","Талисманы")]
+TYPES=[("Currency","Валюта"),("Ritual","Знамения"),("Essences","Эссенции"),("Delirium","Делириум"),("Breach","Разлом"),("Abyss","Бездна"),("Expedition","Экспедиция"),("Runes","Руны"),("SoulCores","Ядра душ"),("Idols","Идолы"),("Fragments","Фрагменты"),("Verisium","Веризий"),("UncutGems","Неогранённые камни"),("LineageSupportGems","Камни родословной"),("Forgemarks","Перековка (лига)")]
+UTYPES=[("UniqueWeapons","Оружие"),("UniqueArmours","Броня"),("UniqueAccessories","Бижутерия"),("UniqueJewels","Самоцветы"),("UniqueFlasks","Флаконы"),("UniqueCharms","Талисманы"),("UniqueTablets","Скрижали"),("UniqueSanctumRelics","Реликвии")]
 def current_leagues():
     # poe.ninja lists the current challenge league first; keep the first softcore one plus Standard.
     try:
@@ -17,13 +17,20 @@ def get(url):
 icons={}
 out=None
 os.makedirs("ic",exist_ok=True)
-def icon(path):
-    path=path.replace("https://web.poecdn.com","")
-    if path in icons: return icons[path]
-    fn="ic/"+path.split("/")[-2]+".webp"
+PREV_ICON={}   # item name -> data: URI from the previous snapshot (used when an image host is unreachable)
+def icon(path,name=None):
+    url=path if path.startswith("http") else "https://web.poecdn.com"+path
+    if url in icons: return icons[url]
+    fn="ic/"+"_".join(url.split("/")[-2:]).split(".")[0]+".webp"
     if not os.path.exists(fn):
-        im=Image.open(io.BytesIO(get("https://web.poecdn.com"+path))).convert("RGBA"); im.thumbnail((36,36))
-        im.save(fn,"WEBP",quality=80)
+        try:
+            im=Image.open(io.BytesIO(get(url))).convert("RGBA"); im.thumbnail((36,36))
+            im.save(fn,"WEBP",quality=80)
+        except Exception:
+            if name and name in PREV_ICON:
+                k=str(len(out["icons"])); out["icons"][k]=PREV_ICON[name]; icons[url]=k; return k
+            icons[url]=""; return ""
+    path=url
     k=str(len(out["icons"])); icons[path]=k; out["icons"][k]="data:image/webp;base64,"+base64.b64encode(open(fn,"rb").read()).decode()
     return k
 out={"icons":{},"updated":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"leagues":{}}
@@ -37,6 +44,10 @@ prev={}
 if prevf:
     try: prev=json.load(open(prevf[0],encoding="utf-8"))
     except Exception as e: print("no previous prices:",e)
+for _L in prev.get("leagues",{}).values():
+    for _c in _L.get("cats",[]):
+        for _it in _c["items"]:
+            if _it.get("i") in prev.get("icons",{}): PREV_ICON.setdefault(_it["n"].split(" (")[0],prev["icons"][_it["i"]])
 def to_div(core):
     # poe.ninja reports values in its "primary" currency (divine before 1.0, chaos since); convert everything to divine
     r=core.get("rates") or {}; p=core.get("primary","divine")
@@ -54,7 +65,7 @@ for L in list(LEAGUES)+[l for l in prev.get("leagues",{}) if l not in LEAGUES]:
         for l in d["lines"]:
             i=info.get(l["id"]); 
             if not i or not l.get("primaryValue") or not mult: continue
-            items.append({"n":i["name"],"i":icon(i["image"]) if i.get("image") else "","d":round(l["primaryValue"]*mult,6),"v":round((l.get("volumePrimaryValue") or 0)*mult,2),"c":(l.get("sparkline") or {}).get("totalChange")})
+            items.append({"n":i["name"],"i":icon(i["image"],i["name"]) if i.get("image") else "","d":round(l["primaryValue"]*mult,6),"v":round((l.get("volumePrimaryValue") or 0)*mult,2),"c":(l.get("sparkline") or {}).get("totalChange")})
         items.sort(key=lambda x:-x["d"])
         cats.append({"t":title,"items":items})
     uq=[]
@@ -62,7 +73,7 @@ for L in list(LEAGUES)+[l for l in prev.get("leagues",{}) if l not in LEAGUES]:
         d=json.loads(get("https://poe.ninja/poe2/api/economy/stash/current/item/overview?"+urllib.parse.urlencode({"league":L,"type":t})))
         for x in d["lines"]:
             if not x.get("primaryValue"): continue
-            uq.append({"n":x["name"],"b":x.get("baseType",""),"t":title,"d":round(x["primaryValue"]*(mult or 1),6),"lc":x.get("listingCount",0),"x":1 if x.get("corrupted") else 0,"c":(x.get("sparkLine") or {}).get("totalChange"),"i":icon(x["icon"]) if x.get("icon") else ""})
+            uq.append({"n":x["name"],"b":x.get("baseType",""),"t":title,"d":round(x["primaryValue"]*(mult or 1),6),"lc":x.get("listingCount",0),"x":1 if x.get("corrupted") else 0,"c":(x.get("sparkLine") or {}).get("totalChange"),"i":icon(x["icon"],x["name"]) if x.get("icon") else ""})
     uq.sort(key=lambda x:-x["d"])
     dup={}
     for u in uq: dup[u["n"]]=dup.get(u["n"],0)+1
