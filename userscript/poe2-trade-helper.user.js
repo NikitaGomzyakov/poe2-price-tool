@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PoE2 Trade Helper (вставка предмета)
 // @namespace    poe2-price-tool
-// @version      0.6.2
+// @version      0.6.3
 // @description  Вставь текст предмета из игры (Ctrl+C или Ctrl+Alt+C), и скрипт сам найдёт похожие лоты на трейд-сайте PoE2. Также даёт живую цену на странице оценщика.
 // @match        https://www.pathofexile.com/trade2*
 // @match        https://*/*
@@ -41,6 +41,8 @@
       else if (!/^item class\s*:/i.test(l)) rest.push(l);
     }
     if (rest.length >= 2) { it.name = rest[0]; it.base = rest[1]; } else it.base = rest[0] || "";
+    // screenshot reading sometimes puts the base into the name line ("Amor Mandragora Changeling Talisman")
+    if (it.name && it.base && it.name.toLowerCase().endsWith(" " + it.base.toLowerCase())) it.name = it.name.slice(0, -it.base.length).trim();
     for (const b of blocks.slice(1)) {
       const joined = b.join(" ");
       const lv = joined.match(/item level\s*:\s*(\d+)/i);
@@ -114,6 +116,34 @@
     const data = (await r.json()).result;
     try { localStorage.setItem("p2th:stats:v2", JSON.stringify({ at: Date.now(), data })); } catch {}
     return data;
+  }
+
+  // unique names and their bases as the trade site knows them (to split "Name Base" written as one line)
+  async function getUniques() {
+    try {
+      const c = JSON.parse(localStorage.getItem("p2th:uniq:v1") || "null");
+      if (c && Date.now() - c.at < 6 * 3600000) return c.data;
+    } catch {}
+    const r = await api("/api/trade2/data/items");
+    if (!r.ok) return [];
+    const data = [];
+    for (const g of (await r.json()).result || []) for (const e of g.entries || []) if (e.name && e.flags && e.flags.unique) data.push([e.name, e.type]);
+    try { localStorage.setItem("p2th:uniq:v1", JSON.stringify({ at: Date.now(), data })); } catch {}
+    return data;
+  }
+  const lowName = s => (s || "").toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  async function fixUnique(item) {
+    if (item.rarity !== "unique" || !item.name) return item;
+    let list = []; try { list = await getUniques(); } catch {}
+    if (!list.length) return item;
+    const n = lowName(item.name), b = lowName(item.base);
+    let hit = list.find(([nm, ty]) => lowName(nm) === n && (!b || lowName(ty) === b)) || list.find(([nm]) => lowName(nm) === n)
+      || list.find(([nm, ty]) => lowName(nm + " " + ty) === n);
+    if (!hit) {   // longest unique name the line starts with
+      for (const e of list) { const k = lowName(e[0]); if ((n === k || n.startsWith(k + " ")) && (!hit || k.length > lowName(hit[0]).length)) hit = e; }
+    }
+    if (!hit) return { ...item, name: "", unknownName: item.name };   // name the trade site doesn't know: search by base only
+    return { ...item, name: hit[0], base: hit[1] || item.base, knownUnique: true };
   }
 
   function buildIndex(stats) {
@@ -226,6 +256,7 @@
     const ck = JSON.stringify([league, sim, pct, n0, item.base, item.name, item.rarity, item.ilvl, on.map(m => [m.match.id, m.min, m.match.val])]);
     const hit = searchCache.get(ck);
     if (hit && Date.now() - hit.at < 300000) return hit.res;
+    item = await fixUnique(item);
     let safeMode = false;   // after a 400: no tier minimums, no base type (the trade site rejected something in them)
     const mkFilters = () => on.map(m => {
       const f = { id: m.match.id, disabled: false };
@@ -245,7 +276,7 @@
       const V = VARIANTS[vi];
       const q = { query: { stats: [group], filters: {} }, sort: { price: "asc" } };
       if (V.st) q.query.status = { option: V.st };
-      if (item.base && !safeMode) q.query.type = item.base;
+      if (item.base && (!safeMode || item.knownUnique)) q.query.type = item.base;
       if (item.rarity === "unique" && item.name) q.query.name = item.name;
       if (V.rar) q.query.filters.type_filters = { filters: { rarity: { option: item.rarity === "unique" ? "unique" : "nonunique" } } };
       if (ilvl && item.ilvl && item.rarity !== "unique") q.query.filters.misc_filters = { filters: { ilvl: { min: Math.max(1, item.ilvl - 5) } } };
